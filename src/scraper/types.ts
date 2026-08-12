@@ -4,7 +4,9 @@ export type ErrorType =
   | "NETWORK_ERROR"
   | "HTTP_ERROR"
   | "RESPONSE_TOO_LARGE"
-  | "PARSE_ERROR";
+  | "PARSE_ERROR"
+  | "ROBOTS_DISALLOWED"
+  | "ROBOTS_UNAVAILABLE";
 
 export interface ScrapedData {
   title: string;
@@ -21,6 +23,15 @@ export interface ScrapeMetadata {
   durationMs: number;
   attempts: number;
   adapter?: string;
+  robotsAllowed?: boolean;
+  sitemaps?: string[];
+}
+
+export interface SiteInspection {
+  robotsUrl: string;
+  robotsFound: boolean;
+  allowed: boolean;
+  sitemaps: string[];
 }
 
 export interface ScrapeSuccess {

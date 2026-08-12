@@ -5,7 +5,7 @@ import { createScraperError, isScraperError, type HttpResponse, type ScraperErro
 const DEFAULT_HEADERS = {
   "user-agent": "ProductScraper/1.0 (+direct-http)",
   accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-  "accept-encoding": "gzip, deflate, br",
+  "accept-encoding": "identity",
 };
 const dispatcher = new Agent({ connections: 128, pipelining: 1, keepAliveTimeout: 30_000 });
 

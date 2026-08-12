@@ -1,6 +1,7 @@
 import { createDomainLimiter, mapConcurrent } from "./concurrency.js";
 import { downloadPage } from "./http-client.js";
 import { withRetry } from "./retry.js";
+import { inspectSite } from "./robots.js";
 import { genericAdapter } from "./adapters/generic.adapter.js";
 import {
   createScraperError,
@@ -64,13 +65,18 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
   try {
     const url = validateUrl(input);
     const adapter = selectAdapter(url, options.adapters ?? []);
+    const httpOptions = {
+      timeout: options.timeout ?? defaults.timeout,
+      ...(options.headers === undefined ? {} : { headers: options.headers }),
+      maxResponseBytes: options.maxResponseBytes ?? defaults.maxResponseBytes,
+      maxRedirects: options.maxRedirects ?? defaults.maxRedirects,
+    };
+    const site = await inspectSite(url, httpOptions);
+    if (!site.allowed) {
+      throw createScraperError("ROBOTS_DISALLOWED", `Scraping is disallowed by ${site.robotsUrl}`);
+    }
     const retried = await withRetry(
-      () => downloadPage(url, {
-        timeout: options.timeout ?? defaults.timeout,
-        ...(options.headers === undefined ? {} : { headers: options.headers }),
-        maxResponseBytes: options.maxResponseBytes ?? defaults.maxResponseBytes,
-        maxRedirects: options.maxRedirects ?? defaults.maxRedirects,
-      }),
+      () => downloadPage(url, httpOptions),
       {
         retries: options.retries ?? defaults.retries,
         baseDelayMs: options.retryBaseDelayMs ?? defaults.retryBaseDelayMs,
@@ -84,7 +90,13 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
     catch (error) { throw createScraperError("PARSE_ERROR", error instanceof Error ? error.message : "Failed to parse page"); }
     return {
       success: true, url: input, finalUrl: retried.value.finalUrl, statusCode: retried.value.statusCode, data,
-      metadata: { durationMs: Date.now() - started, attempts: retried.attempts, adapter: adapter.name },
+      metadata: {
+        durationMs: Date.now() - started,
+        attempts: retried.attempts,
+        adapter: adapter.name,
+        robotsAllowed: site.allowed,
+        sitemaps: site.sitemaps,
+      },
     };
   } catch (error) { return failure(input, started, error); }
 }
@@ -103,4 +115,5 @@ export async function scrapeMany(inputs: readonly string[], options: ScrapeManyO
 
 export type { ManufacturerAdapter, ScrapeManyOptions, ScrapeOptions, ScrapeResult } from "./types.js";
 export { genericAdapter } from "./adapters/generic.adapter.js";
+export { inspectSite } from "./robots.js";
 export { closeHttpClient } from "./http-client.js";

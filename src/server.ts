@@ -15,14 +15,14 @@ app.get("/", (req, res) => {
 });
 
 app.post("/scrape", async (req, res) => {
-    const url = req.body?.url;
+    const url = req.query.url;
 
     if (typeof url !== "string" || url.trim() === "") {
         res.status(400).json({
             success: false,
             error: {
                 type: "INVALID_REQUEST",
-                message: 'Request body must contain a non-empty "url" string',
+                message: 'Query parameter "url" must be a non-empty string',
             },
         });
         return;
