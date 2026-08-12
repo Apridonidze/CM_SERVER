@@ -1,0 +1,94 @@
+export type ErrorType =
+  | "INVALID_URL"
+  | "TIMEOUT"
+  | "NETWORK_ERROR"
+  | "HTTP_ERROR"
+  | "RESPONSE_TOO_LARGE"
+  | "PARSE_ERROR";
+
+export interface ScrapedData {
+  title: string;
+  productName: string;
+  description: string;
+  canonicalUrl?: string;
+  fields: Record<string, string>;
+  tables: Array<Record<string, string>>;
+  jsonLd: unknown[];
+  metadata: Record<string, string>;
+}
+
+export interface ScrapeMetadata {
+  durationMs: number;
+  attempts: number;
+  adapter?: string;
+}
+
+export interface ScrapeSuccess {
+  success: true;
+  url: string;
+  finalUrl: string;
+  statusCode: number;
+  data: ScrapedData;
+  metadata: ScrapeMetadata;
+}
+
+export interface ScrapeFailure {
+  success: false;
+  url: string;
+  statusCode?: number;
+  error: { type: ErrorType; message: string };
+  metadata: ScrapeMetadata;
+}
+
+export type ScrapeResult = ScrapeSuccess | ScrapeFailure;
+
+export interface ScrapeOptions {
+  timeout?: number;
+  retries?: number;
+  headers?: Record<string, string>;
+  maxResponseBytes?: number;
+  maxRedirects?: number;
+  retryBaseDelayMs?: number;
+  retryMaxDelayMs?: number;
+  retryJitter?: boolean;
+  adapters?: ManufacturerAdapter[];
+  logger?: { debug?: (message: string, details?: unknown) => void };
+}
+
+export interface ScrapeManyOptions extends ScrapeOptions {
+  concurrency?: number;
+  perDomainConcurrency?: number;
+}
+
+export interface ManufacturerAdapter {
+  readonly name: string;
+  canHandle(url: URL): boolean;
+  parse(html: string, url: string): ScrapedData;
+}
+
+export interface HttpResponse {
+  statusCode: number;
+  finalUrl: string;
+  html: string;
+  headers: Record<string, string | string[] | undefined>;
+}
+
+export type ScraperError = Error & {
+  readonly name: "ScraperError";
+  readonly type: ErrorType;
+  readonly statusCode?: number;
+  readonly retryAfterMs?: number;
+  readonly causeCode?: string;
+};
+
+export function createScraperError(type: ErrorType, message: string, statusCode?: number, retryAfterMs?: number, causeCode?: string): ScraperError {
+  const error = new Error(message) as ScraperError;
+  Object.assign(error, { name: "ScraperError", type });
+  if (statusCode !== undefined) Object.assign(error, { statusCode });
+  if (retryAfterMs !== undefined) Object.assign(error, { retryAfterMs });
+  if (causeCode !== undefined) Object.assign(error, { causeCode });
+  return error;
+}
+
+export const isScraperError = (error: unknown): error is ScraperError =>
+  error instanceof Error && error.name === "ScraperError" && "type" in error;

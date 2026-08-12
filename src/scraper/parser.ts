@@ -1,0 +1,64 @@
+import * as cheerio from "cheerio";
+import type { ScrapedData } from "./types.js";
+
+const clean = (value: string): string => value.replace(/\s+/g, " ").trim();
+
+export function parseGenericHtml(html: string, url: string): ScrapedData {
+
+  const $ = cheerio.load(html);
+  const fields: Record<string, string> = {};
+  const tables: Array<Record<string, string>> = [];
+
+  $("table").each((_, table) => {
+
+    const tableFields: Record<string, string> = {};
+
+    $(table).find("tr").each((__, row) => {
+      const cells = $(row).children("th,td").map((___, cell) => clean($(cell).text())).get();
+      if (cells.length === 2 && cells[0] && cells[1]) {
+        tableFields[cells[0]] = cells[1];
+        fields[cells[0]] = cells[1];
+      }
+    });
+    if (Object.keys(tableFields).length) tables.push(tableFields);
+
+  });
+  $("dl").each((_, list) => {
+    $(list).find("dt").each((__, term) => {
+      const key = clean($(term).text());
+      const value = clean($(term).next("dd").first().text());
+      if (key && value) fields[key] = value;
+    });
+  });
+  $("[class*='spec'], [class*='attribute'], [class*='feature']").each((_, element) => {
+    const children = $(element).children();
+    if (children.length === 2) {
+      const key = clean(children.eq(0).text()).replace(/:\s*$/, "");
+      const value = clean(children.eq(1).text());
+      if (key && value && key !== value) fields[key] ??= value;
+    }
+  });
+  const jsonLd: unknown[] = [];
+  $("script[type='application/ld+json']").each((_, script) => {
+    const raw = $(script).text().trim();
+    if (!raw) return;
+    try { const parsed: unknown = JSON.parse(raw); Array.isArray(parsed) ? jsonLd.push(...parsed) : jsonLd.push(parsed); }
+    catch { }
+  });
+  const metadata: Record<string, string> = {};
+  $("meta[name], meta[property]").each((_, meta) => {
+    const key = $(meta).attr("name") ?? $(meta).attr("property");
+    const value = $(meta).attr("content");
+    if (key && value) metadata[key] = value;
+  });
+  const canonical = $("link[rel='canonical']").first().attr("href");
+  let canonicalUrl: string | undefined;
+  if (canonical) { try { canonicalUrl = new URL(canonical, url).toString(); } catch { canonicalUrl = canonical; } }
+  const result: ScrapedData = {
+    title: clean($("title").first().text()), productName: clean($("h1").first().text()),
+    description: metadata.description ?? metadata["og:description"] ?? "",
+    fields, tables, jsonLd, metadata,
+  };
+  if (canonicalUrl !== undefined) result.canonicalUrl = canonicalUrl;
+  return result;
+}

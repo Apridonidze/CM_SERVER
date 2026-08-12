@@ -1,0 +1,1 @@
+export type { ManufacturerAdapter } from "../types.js";
