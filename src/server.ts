@@ -3,7 +3,7 @@ import express from "express";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
 import uploaderRouter from "./routes/url.js";
-import { startScrapeWorker } from "./workers/scrape.worker.js";
+import { startScrapeWorkers } from "./workers/scrape.worker.js";
 
 const app = express();
 app.use(corsMiddleware);
@@ -26,10 +26,10 @@ const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
 });
 
-const stopScrapeWorker = startScrapeWorker();
+const stopScrapeWorkers = startScrapeWorkers();
 
 async function shutdown(): Promise<void> {
-    stopScrapeWorker();
+    await stopScrapeWorkers();
     server.close();
     await disconnectMongoDB();
 }

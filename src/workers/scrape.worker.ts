@@ -1,4 +1,6 @@
-import type { ObjectId } from "mongodb";
+import { Worker } from "bullmq";
+import { ObjectId } from "mongodb";
+import { redisConnection } from "../config/redis.js";
 import { getDatabase } from "../config/mongodb.js";
 import {
   completeNormalizedData,
@@ -11,9 +13,16 @@ import { getTaxonomyDictionary } from "../normalization/taxonomyDictionary.js";
 import { scrapeSite } from "../scraper/scraper.js";
 import { collectSocialLinks } from "../scraper/socialLinks.js";
 import { scrapeSocialProfiles } from "../scraper/socials.js";
+import { scrapeQueue } from "../queues/scrape.queue.js";
 
 const POLL_INTERVAL_MS = 2_000;
 const CLAIM_TIMEOUT_MS = 30 * 60_000;
+const DEFAULT_WORKER_COUNT = 3;
+
+interface ScrapeJobData {
+  mongoId: string;
+  url: string;
+}
 
 interface UrlJob {
   _id: ObjectId;
@@ -54,7 +63,7 @@ async function claimNextUrl(): Promise<UrlJob | null> {
   );
 }
 
-async function processUrl(job: UrlJob): Promise<void> {
+async function processUrl(job: UrlJob, workerName: string): Promise<void> {
   const database = await getDatabase();
   const startedAt = Date.now();
   const sourceUrl = normalizeSourceUrl(job.url);
@@ -79,15 +88,15 @@ async function processUrl(job: UrlJob): Promise<void> {
       !Array.isArray(storedData.socialLinks)
     ) {
       await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
-      console.log(`[scrape-worker] Data is already stored in the database: ${sourceUrl}`);
+      console.log(`[${workerName}] Data is already stored in the database: ${sourceUrl}`);
       return;
     }
 
     if (storedData) {
-      console.log(`[scrape-worker] Existing data is empty; reprocessing: ${sourceUrl}`);
+      console.log(`[${workerName}] Existing data is empty; reprocessing: ${sourceUrl}`);
     }
 
-    console.log(`[scrape-worker] Starting scrape: ${sourceUrl}`);
+    console.log(`[${workerName}] Starting scrape: ${sourceUrl}`);
     const scraped = await scrapeSite(job.url);
 
     if (
@@ -100,7 +109,7 @@ async function processUrl(job: UrlJob): Promise<void> {
     }
 
     console.log(
-      `[scrape-worker] Scrape finished: ${job.url} (${scraped.scrapedUrls} pages); normalizing`,
+      `[${workerName}] Scrape finished: ${job.url} (${scraped.scrapedUrls} pages); normalizing`,
     );
 
     const normalized = completeNormalizedData(await normalizeData(scraped.data), dictionary);
@@ -113,14 +122,14 @@ async function processUrl(job: UrlJob): Promise<void> {
     const initialMissingFields = getMissingFields(normalized, dictionary);
 
     console.log(
-      `[scrape-worker] Completeness check: ${initialMissingFields.length} missing fields for ${job.url}`,
+      `[${workerName}] Completeness check: ${initialMissingFields.length} missing fields for ${job.url}`,
     );
 
     let finalData = normalized;
 
     if (initialMissingFields.length > 0 && (scraped.data.socialLinks?.length ?? 0) > 0) {
       console.log(
-        `[scrape-worker] Checking ${scraped.data.socialLinks?.length ?? 0} social profiles: ${job.url}`,
+        `[${workerName}] Checking ${scraped.data.socialLinks?.length ?? 0} social profiles: ${job.url}`,
       );
 
       const socialData = await scrapeSocialProfiles(
@@ -133,14 +142,14 @@ async function processUrl(job: UrlJob): Promise<void> {
         finalData = fillMissingFields(normalized, socialNormalized, dictionary);
 
         console.log(
-          `[scrape-worker] Social fallback finished: ${getMissingFields(finalData, dictionary).length} fields remain empty for ${job.url}`,
+          `[${workerName}] Social fallback finished: ${getMissingFields(finalData, dictionary).length} fields remain empty for ${job.url}`,
         );
       } else {
-        console.log(`[scrape-worker] Social profiles provided no usable data: ${job.url}`);
+        console.log(`[${workerName}] Social profiles provided no usable data: ${job.url}`);
       }
     }
 
-    console.log(`[scrape-worker] Normalization finished: ${job.url}; saving to MongoDB`);
+    console.log(`[${workerName}] Normalization finished: ${job.url}; saving to MongoDB`);
 
     const canonicalData = { ...finalData };
     delete canonicalData.linkedin_url;
@@ -162,7 +171,7 @@ async function processUrl(job: UrlJob): Promise<void> {
     }
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
 
-    console.log(`[scrape-worker] Completed: ${job.url} in ${Date.now() - startedAt}ms`);
+    console.log(`[${workerName}] Completed: ${job.url} in ${Date.now() - startedAt}ms`);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to process website";
 
@@ -179,15 +188,41 @@ async function processUrl(job: UrlJob): Promise<void> {
       },
     );
 
-    console.error(`[scrape-worker] Failed: ${job.url} after ${Date.now() - startedAt}ms: ${message}`);
+    console.error(`[${workerName}] Failed: ${job.url} after ${Date.now() - startedAt}ms: ${message}`);
+    throw error;
   }
 }
 
-export function startScrapeWorker(): () => void {
+function workerCount(): number {
+  const value = Number(process.env.SCRAPE_WORKERS ?? DEFAULT_WORKER_COUNT);
+  return Number.isInteger(value) && value > 0 ? value : DEFAULT_WORKER_COUNT;
+}
+
+export function startScrapeWorkers(): () => Promise<void> {
   let stopped = false;
   let waitingForWork = false;
+  const count = workerCount();
+  const workers = Array.from({ length: count }, (_, index) => {
+    const workerName = `scrape-worker-${index + 1}`;
+    const worker = new Worker<ScrapeJobData>(
+      "scrape",
+      async (bullJob) => {
+        console.log(`[${workerName}] Received BullMQ job ${bullJob.id}: ${bullJob.data.url}`);
+        await processUrl(
+          { _id: new ObjectId(bullJob.data.mongoId), url: bullJob.data.url },
+          workerName,
+        );
+      },
+      { connection: redisConnection, concurrency: 1 },
+    );
 
-  console.log("[scrape-worker] Started; waiting for URLs");
+    worker.on("failed", (job, error) => {
+      console.error(`[${workerName}] BullMQ job ${job?.id ?? "unknown"} failed: ${error.message}`);
+    });
+    return worker;
+  });
+
+  console.log(`[scrape-dispatcher] Started ${count} BullMQ workers; waiting for URLs`);
 
   void (async () => {
     while (!stopped) {
@@ -196,25 +231,40 @@ export function startScrapeWorker(): () => void {
 
         if (job) {
           waitingForWork = false;
-          console.log(`[scrape-worker] Claimed URL: ${job.url}`);
-          await processUrl(job);
+          try {
+            await scrapeQueue.add(
+              "scrape-website",
+              { mongoId: job._id.toHexString(), url: job.url },
+              { jobId: job._id.toHexString() },
+            );
+          } catch (error) {
+            const database = await getDatabase();
+            await database.collection<UrlJob>("urls").updateOne(
+              { _id: job._id },
+              { $unset: { processing: "", processingAt: "" } },
+            );
+            throw error;
+          }
+          console.log(`[scrape-dispatcher] Queued URL: ${job.url}`);
           continue;
         }
 
         if (!waitingForWork) {
-          console.log("[scrape-worker] Queue is empty; waiting for URLs");
+          console.log("[scrape-dispatcher] MongoDB URL queue is empty; waiting");
           waitingForWork = true;
         }
       } catch (error) {
-        console.error("[scrape-worker] Worker error", error);
+        console.error("[scrape-dispatcher] Dispatch error", error);
       }
 
       await wait(POLL_INTERVAL_MS);
     }
   })();
 
-  return () => {
+  return async () => {
     stopped = true;
-    console.log("[scrape-worker] Stop requested");
+    console.log("[scrape-dispatcher] Stop requested");
+    await Promise.all(workers.map((worker) => worker.close()));
+    await scrapeQueue.close();
   };
 }
