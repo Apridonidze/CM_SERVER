@@ -27,25 +27,33 @@ export async function withRetry<T>(
   options: RetryOptions,
   onRetry?: (error: unknown, attempt: number, delayMs: number) => void,
 ): Promise<{ value: T; attempts: number }> {
+
   let attempts = 0;
+
   while (true) {
+
     attempts += 1;
+
     try {
       return { value: await operation(), attempts };
     } catch (error) {
+
       if (attempts > options.retries || !isRetryable(error)) {
         if (error && typeof error === "object") Object.assign(error, { attempts });
         throw error;
       }
+
       const exponential = Math.min(options.maxDelayMs, options.baseDelayMs * (2 ** (attempts - 1)));
       const retryAfter = isScraperError(error) ? error.retryAfterMs : undefined;
       let delayMs = retryAfter ?? exponential;
+
       if (options.jitter && retryAfter === undefined) delayMs = Math.round(delayMs * (0.5 + Math.random() * 0.5));
       onRetry?.(error, attempts, delayMs);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
-}
+
+    };
+  };
+};
 
 export function parseRetryAfter(value: string | string[] | undefined): number | undefined {
   

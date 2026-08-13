@@ -145,15 +145,18 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
   const metadataValues: Record<string, string[]> = {};
 
   for (const page of successfulPages) {
+
     for (const location of page.data.locations) {
       if (!locations.some((existing) => existing.city === location.city && existing.state === location.state && existing.country === location.country)) {
         locations.push(location);
       }
     }
+
     for (const [key, value] of Object.entries(page.data.metadata)) {
       const values = metadataValues[key] ??= [];
       if (value && !values.includes(value)) values.push(value);
     }
+    
   }
 
   const metadata = Object.fromEntries(

@@ -1,8 +1,10 @@
 import "dotenv/config";
 import express from "express";
+import corsMiddleware from "./middleware/cors.js";
 import { scrapeSite } from "./scraper/scraper.js";
 
 const app = express();
+app.use(corsMiddleware);
 app.use(express.json());
 
 const PORT = process.env.PORT || 8080

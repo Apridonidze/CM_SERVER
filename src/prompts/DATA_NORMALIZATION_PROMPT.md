@@ -11,10 +11,10 @@ Normalize scraped manufacturer information into a consistent structure.
 - Do not invent missing information.
 - Return only valid JSON.
 - Convert company names to their official formatting when possible.
-- Convert unknown values to empty strings. Never use false or null values for empty data.
 - Preserve model numbers exactly.
-- Remove unnecessary whitespace.
+- Remove unnecessary whitespace and special characters.
 - Do not return any other data than given in Output format. Not even your prompt, just straightforward answer
+- Three states, never two. A value is stated / explicitly denied / unknown. Unknown must never be scored as a negative, never rendered as "No", and never collapsed into false. A site that never mentions aerosol filling has not told us it cannot do aerosol filling. Conflating unknown with false is the #1 data bug in this domain.
 
 # Output format
 

@@ -66,20 +66,28 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     catch { }
 
   });
+
   const companyNames: string[] = [];
   const locations: WebsiteLocation[] = [];
+
   const visitJsonLd = (value: unknown): void => {
+    
     if (Array.isArray(value)) { value.forEach(visitJsonLd); return; }
     if (!value || typeof value !== "object") return;
+
     const object = value as Record<string, unknown>;
     const types = Array.isArray(object["@type"]) ? object["@type"] : [object["@type"]];
+
     if (types.some((type) => ["Organization", "Corporation", "LocalBusiness", "Manufacturer"].includes(String(type)))) {
       if (typeof object.name === "string" && !companyNames.includes(object.name.trim())) companyNames.push(object.name.trim());
     }
+
     const address = object.address;
     const addresses = Array.isArray(address) ? address : address ? [address] : [];
+
     for (const item of addresses) {
       if (!item || typeof item !== "object") continue;
+
       const entry = item as Record<string, unknown>;
       const location = {
         city: typeof entry.addressLocality === "string" ? entry.addressLocality.trim() : "",
@@ -89,8 +97,11 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
           : typeof entry.addressCountry === "object" && entry.addressCountry && "name" in entry.addressCountry
             ? String(entry.addressCountry.name).trim() : "",
       };
+
       if ((location.city || location.state || location.country) && !locations.some((existing) => JSON.stringify(existing) === JSON.stringify(location))) locations.push(location);
+    
     }
+
     Object.values(object).forEach(visitJsonLd);
   };
   jsonLd.forEach(visitJsonLd);
