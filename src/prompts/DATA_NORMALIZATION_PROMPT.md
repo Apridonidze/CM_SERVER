@@ -35,5 +35,5 @@ dictionary to recognize certification names, badge text, and strong or weak evid
 - Preserve identifiers and model numbers exactly.
 - Deduplicate arrays case-insensitively and remove unnecessary whitespace.
 - Preserve three states: stated, explicitly denied, and unknown. Never turn missing evidence
-  into `false` or "No". Use `null` for unknown scalar or boolean values and `[]` for unknown
+  into `false` or "No". Use empty string ("") for unknown scalar and `[""]` for unknown
   multi-value fields.

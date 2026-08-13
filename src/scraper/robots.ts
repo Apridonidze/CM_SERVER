@@ -12,6 +12,7 @@ function parseRobots(content: string, baseUrl: URL): RobotsDocument {
 
   const groups: RobotsDocument["groups"] = [];
   const sitemaps: string[] = [];
+  
   let current: RobotsDocument["groups"][number] | undefined;
   let hasRules = false;
 

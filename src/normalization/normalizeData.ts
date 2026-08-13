@@ -9,6 +9,7 @@ const systemPrompt = await fs.readFile(
 );
 
 export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Promise<Record<string, unknown>> {
+    
     const dictionary = await getTaxonomyDictionary();
 
     const completion = await groq.chat.completions.create({
@@ -28,14 +29,13 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     });
 
     const content = completion.choices[0]?.message.content;
-
     if (!content) throw new Error("The normalization model returned an empty response");
 
     const normalized: unknown = JSON.parse(content);
-
     if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
         throw new Error("The normalization model did not return a JSON object");
-    }
+    };
 
     return normalized as Record<string, unknown>;
-}
+    
+};
