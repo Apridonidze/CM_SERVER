@@ -3,6 +3,7 @@ import express from "express";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
 import uploaderRouter from "./routes/url.js";
+import { closeBrowserRenderer, closeHttpClient } from "./scraper/scraper.js";
 import { startScrapeWorkers } from "./workers/scrape.worker.js";
 
 const app = express();
@@ -30,6 +31,7 @@ const stopScrapeWorkers = startScrapeWorkers();
 
 async function shutdown(): Promise<void> {
     await stopScrapeWorkers();
+    await Promise.all([closeHttpClient(), closeBrowserRenderer()]);
     server.close();
     await disconnectMongoDB();
 }

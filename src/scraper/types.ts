@@ -75,6 +75,8 @@ export interface ScrapeOptions {
   retryJitter?: boolean;
   adapters?: ManufacturerAdapter[];
   logger?: { debug?: (message: string, details?: unknown) => void };
+  browserFallback?: boolean;
+  browserWaitMs?: number;
 }
 
 export interface ScrapeManyOptions extends ScrapeOptions {

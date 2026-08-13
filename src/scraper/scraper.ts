@@ -3,6 +3,7 @@ import { downloadPage } from "./http-client.js";
 import { withRetry } from "./retry.js";
 import { inspectSite } from "./robots.js";
 import { genericAdapter } from "./adapters/generic.adapter.js";
+import { closeBrowserRenderer, renderPage } from "./browser-renderer.js";
 import {
   createScraperError,
   isScraperError,
@@ -24,6 +25,12 @@ const defaults = {
   concurrency: 20,
   perDomainConcurrency: 5,
 };
+
+function needsBrowserRendering(html: string, extractedText: string): boolean {
+  if (extractedText.trim().length < 800) return true;
+
+  return /(?:__NEXT_DATA__|data-reactroot|id=["'](?:root|app)["']|data-v-app|ng-version|data-aos|odometer|count-?up|data-count|class=["'][^"']*\bwow\b)/i.test(html);
+}
 
 export function validateUrl(input: string): URL {
 
@@ -111,16 +118,34 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
       (error, attempt, delayMs) => options.logger?.debug?.("Retrying scrape", { url: input, error, attempt, delayMs }),
     );
 
+    let response = retried.value;
     let data;
 
     try {
-      data = adapter.parse(retried.value.html, retried.value.finalUrl);
+      data = adapter.parse(response.html, response.finalUrl);
+
+      if (options.browserFallback !== false && needsBrowserRendering(response.html, data.text)) {
+        try {
+          const rendered = await renderPage(new URL(response.finalUrl), {
+            timeout: options.timeout ?? defaults.timeout,
+            ...(options.browserWaitMs === undefined ? {} : { waitMs: options.browserWaitMs }),
+          });
+          const renderedData = adapter.parse(rendered.html, rendered.finalUrl);
+
+          if (renderedData.text.length > data.text.length) {
+            response = rendered;
+            data = renderedData;
+          }
+        } catch (error) {
+          options.logger?.debug?.("Browser rendering fallback failed", { url: input, error });
+        }
+      }
     }catch (error) {
       throw createScraperError("PARSE_ERROR", error instanceof Error ? error.message : "Failed to parse page");
     };
     
     return {
-      success: true, url: input, finalUrl: retried.value.finalUrl, statusCode: retried.value.statusCode, data,
+      success: true, url: input, finalUrl: response.finalUrl, statusCode: response.statusCode, data,
       metadata: {
         durationMs: Date.now() - started,
         attempts: retried.attempts,
@@ -160,3 +185,4 @@ export { genericAdapter } from "./adapters/generic.adapter.js";
 export { inspectSite } from "./robots.js";
 export { scrapeSite } from "./crawler.js";
 export { closeHttpClient } from "./http-client.js";
+export { closeBrowserRenderer } from "./browser-renderer.js";
