@@ -5,7 +5,7 @@ import { inspectSite } from "./robots.js";
 import { scrapeMany, validateUrl } from "./scraper.js";
 import { getSocialPlatform } from "./socialLinks.js";
 
-import type { ScrapeResult, ScrapeSiteOptions, ScrapeSiteResult, WebsiteLocation } from "./types.js";
+import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLocation } from "./types.js";
 
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_MAX_DEPTH = 3;
@@ -143,6 +143,18 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
   };
 
   const successfulPages = pages.filter((page) => page.success);
+  const rateLimitedPages = pages.filter(
+    (page) => !page.success && page.statusCode === 429,
+  );
+
+  if (successfulPages.length === 0 && rateLimitedPages.length > 0) {
+    throw createScraperError(
+      "HTTP_ERROR",
+      `Website rate limited ${rateLimitedPages.length} request(s)`,
+      429,
+    );
+  }
+
   const text = [...new Set(successfulPages.map((page) => page.data.text.trim()).filter(Boolean))].join("\n\n");
   const socialLinks = [...new Set(successfulPages.flatMap((page) => page.data.links ?? []).filter(isSocialLink))];
   const companyName = successfulPages.map((page) => page.data.companyName).find(Boolean) ?? "";

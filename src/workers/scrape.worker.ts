@@ -17,6 +17,7 @@ import { scrapeQueue } from "../queues/scrape.queue.js";
 
 const POLL_INTERVAL_MS = 2_000;
 const CLAIM_TIMEOUT_MS = 30 * 60_000;
+const RATE_LIMIT_REQUEUE_MS = 30 * 60_000;
 const DEFAULT_WORKER_COUNT = 3;
 
 interface ScrapeJobData {
@@ -32,9 +33,21 @@ interface UrlJob {
   failed?: boolean;
   error?: string;
   failedAt?: Date;
+  retryAt?: Date;
+  rateLimitRetries?: number;
 }
 
 const wait = (durationMs: number) => new Promise((resolve) => setTimeout(resolve, durationMs));
+
+function isRateLimitError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+
+  const candidate = error as Record<string, unknown>;
+  const status = candidate.status ?? candidate.statusCode;
+  const message = error instanceof Error ? error.message : String(candidate.message ?? "");
+
+  return status === 429 || /(?:rate[ -]?limit|too many requests|quota exceeded|HTTP 429)/i.test(message);
+}
 
 function normalizeSourceUrl(value: string): string {
   try {
@@ -56,6 +69,9 @@ async function claimNextUrl(): Promise<UrlJob | null> {
   return database.collection<UrlJob>("urls").findOneAndUpdate(
     {
       failed: { $ne: true },
+      $and: [
+        { $or: [{ retryAt: { $exists: false } }, { retryAt: { $lte: new Date() } }] },
+      ],
       $or: [{ processing: { $ne: true } }, { processingAt: { $lt: staleBefore } }],
     },
     { $set: { processing: true, processingAt: new Date() } },
@@ -204,6 +220,13 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to process website";
 
+    if (isRateLimitError(error)) {
+      console.warn(
+        `[${workerName}] Rate limited: ${job.url}; BullMQ will retry with backoff: ${message}`,
+      );
+      throw error;
+    }
+
     await database.collection("scrape-errors").insertOne({
       url: job.url,
       message,
@@ -247,6 +270,29 @@ export function startScrapeWorkers(): () => Promise<void> {
 
     worker.on("failed", (job, error) => {
       console.error(`[${workerName}] BullMQ job ${job?.id ?? "unknown"} failed: ${error.message}`);
+
+      if (!job || !isRateLimitError(error) || job.attemptsMade < (job.opts.attempts ?? 1)) return;
+
+      void (async () => {
+        const database = await getDatabase();
+        const mongoId = new ObjectId(job.data.mongoId);
+        const retryAt = new Date(Date.now() + RATE_LIMIT_REQUEUE_MS);
+
+        await job.remove().catch(() => undefined);
+        await database.collection<UrlJob>("urls").updateOne(
+          { _id: mongoId },
+          {
+            $set: { retryAt },
+            $inc: { rateLimitRetries: 1 },
+            $unset: { processing: "", processingAt: "", failed: "", error: "", failedAt: "" },
+          },
+        );
+        console.warn(
+          `[${workerName}] Rate-limit retries exhausted for ${job.data.url}; deferred until ${retryAt.toISOString()}`,
+        );
+      })().catch((requeueError: unknown) => {
+        console.error(`[${workerName}] Unable to defer rate-limited URL`, requeueError);
+      });
     });
     return worker;
   });
