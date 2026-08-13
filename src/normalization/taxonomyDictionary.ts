@@ -18,7 +18,7 @@ const REQUIRED_SHEETS = [
   "Certification Dictionary",
 ] as const;
 
-type DictionaryRow = Record<string, CellValue | null>;
+export type DictionaryRow = Record<string, CellValue | null>;
 
 export interface TaxonomyDictionary {
   canonicalTaxonomy: DictionaryRow[];

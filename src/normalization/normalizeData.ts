@@ -2,6 +2,7 @@ import groq from "../config/groq.js";
 import fs from 'node:fs/promises'
 
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
+import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
 
 const systemPrompt = await fs.readFile(
@@ -11,6 +12,7 @@ const systemPrompt = await fs.readFile(
 export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Promise<Record<string, unknown>> {
     
     const dictionary = await getTaxonomyDictionary();
+    const filteredData = filterScrapedWebsiteData(scrapedData, dictionary);
 
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
@@ -23,7 +25,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
             },
             {
                 role: "user",
-                content: JSON.stringify(scrapedData),
+                content: JSON.stringify(filteredData),
             },
         ],
     });
