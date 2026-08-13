@@ -63,6 +63,29 @@ function normalizeSourceUrl(value: string): string {
   }
 }
 
+async function clearResolvedScrapeErrors(sourceUrl: string, originalUrl: string): Promise<number> {
+  try {
+    const database = await getDatabase();
+    const variants = [...new Set([
+      originalUrl,
+      originalUrl.replace(/\/$/, ""),
+      `${originalUrl.replace(/\/$/, "")}/`,
+      sourceUrl,
+      `${sourceUrl}/`,
+    ])];
+    const result = await database.collection("scrape-errors").deleteMany({
+      $or: [
+        { sourceUrl },
+        { url: { $in: variants } },
+      ],
+    });
+    return result.deletedCount;
+  } catch (error) {
+    console.error(`[scrape-worker] Unable to clear resolved errors for ${sourceUrl}`, error);
+    return 0;
+  }
+}
+
 async function claimNextUrl(): Promise<UrlJob | null> {
   const database = await getDatabase();
   const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS);
@@ -135,6 +158,10 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       storedData.domainValidationVersion === 1
     ) {
       await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
+      const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
+      if (clearedErrors > 0) {
+        console.log(`[${workerName}] Cleared ${clearedErrors} resolved scrape error(s): ${sourceUrl}`);
+      }
       console.log(`[${workerName}] Data is already stored in the database: ${sourceUrl}`);
       return;
     }
@@ -221,6 +248,11 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       await database.collection<Record<string, unknown>>("scraped-data").insertOne(document);
     }
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
+    const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
+
+    if (clearedErrors > 0) {
+      console.log(`[${workerName}] Cleared ${clearedErrors} resolved scrape error(s): ${sourceUrl}`);
+    }
 
     console.log(`[${workerName}] Completed: ${job.url} in ${Date.now() - startedAt}ms`);
   } catch (error) {
@@ -235,6 +267,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     await database.collection("scrape-errors").insertOne({
       url: job.url,
+      sourceUrl,
       message,
       failedAt: new Date(),
     });
