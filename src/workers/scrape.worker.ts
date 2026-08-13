@@ -130,7 +130,8 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       hasPopulatedCanonicalData(storedData, dictionary) &&
       storedData.socialLinks !== null &&
       typeof storedData.socialLinks === "object" &&
-      !Array.isArray(storedData.socialLinks)
+      !Array.isArray(storedData.socialLinks) &&
+      storedData.domainValidationVersion === 1
     ) {
       await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
       console.log(`[${workerName}] Data is already stored in the database: ${sourceUrl}`);
@@ -198,10 +199,12 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     const canonicalData: Record<string, unknown> = { ...finalData, website: sourceUrl };
     delete canonicalData.linkedin_url;
+    canonicalData.domains = scraped.data.observedDomains ?? [];
 
     const document = {
       ...canonicalData,
       socialLinks: socialProfiles,
+      domainValidationVersion: 1,
       sourceUrl,
       scrapedAt: new Date(),
     };

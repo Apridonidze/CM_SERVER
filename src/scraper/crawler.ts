@@ -4,6 +4,7 @@ import { downloadPage, type HttpClientOptions } from "./http-client.js";
 import { inspectSite } from "./robots.js";
 import { scrapeMany, validateUrl } from "./scraper.js";
 import { getSocialPlatform } from "./socialLinks.js";
+import { verifiedCompanyDomains } from "./domainFilter.js";
 
 import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLocation } from "./types.js";
 
@@ -157,6 +158,10 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
   const text = [...new Set(successfulPages.map((page) => page.data.text.trim()).filter(Boolean))].join("\n\n");
   const socialLinks = [...new Set(successfulPages.flatMap((page) => page.data.links ?? []).filter(isSocialLink))];
+  const observedDomains = verifiedCompanyDomains(start.toString(), successfulPages.flatMap((page) => [
+    page.finalUrl,
+    ...(page.data.canonicalUrl ? [page.data.canonicalUrl] : []),
+  ]));
   const companyName = successfulPages.map((page) => page.data.companyName).find(Boolean) ?? "";
   const locations: WebsiteLocation[] = [];
   const metadataValues: Record<string, string[]> = {};
@@ -183,7 +188,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
   return {
     startUrl: start.toString(),
     data: {
-      url: start.toString(), socialLinks, companyName,
+      url: start.toString(), socialLinks, observedDomains, companyName,
       numberOfFacilities: locations.length,
       locations, text, metadata,
     },
