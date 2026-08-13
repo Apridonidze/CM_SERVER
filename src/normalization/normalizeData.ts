@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
 import { unwrapNormalizedData } from "./completenessChecker.js";
+import { extractFacilityEvidence } from "./facilityEvidence.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { findSynonymCandidates, getLearnedSynonyms, saveLearnedSynonyms } from "./learnedSynonyms.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
@@ -21,6 +22,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const learnedSynonyms = await getLearnedSynonyms();
     const filteredData = filterScrapedWebsiteData(scrapedData, dictionary);
     const taxonomyMatches = extractTaxonomyMatches(scrapedData.text, dictionary, learnedSynonyms);
+    const facilityEvidence = extractFacilityEvidence(scrapedData.text);
 
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
@@ -33,7 +35,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
             },
             {
                 role: "user",
-                content: JSON.stringify({ ...filteredData, taxonomyMatches }),
+                content: JSON.stringify({ ...filteredData, taxonomyMatches, facilityEvidence }),
             },
         ],
     });

@@ -27,6 +27,12 @@ use them to populate every supported canonical field; do not omit a value merely
 website used a synonym, alternate spelling, abbreviation, hyphenation, plural form, or related
 source-side phrase instead of the canonical label.
 
+The payload also includes `facilityEvidence`, extracted from complete website text without
+assuming that words such as "facility", "plant", "location", an address, a count, or square
+footage appear in a particular order. Use its evidence sentences, explicit count, square-footage
+values, and headquarters signal to populate the facility-related canonical fields. An explicit
+phrase such as "the two facilities" is authoritative evidence for `facility_count: 2`.
+
 # Rules
 
 - Return only a valid JSON object. Do not use Markdown or add commentary.
