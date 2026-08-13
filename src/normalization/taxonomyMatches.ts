@@ -3,6 +3,12 @@ import type { DictionaryRow, TaxonomyDictionary } from "./taxonomyDictionary.js"
 export interface TaxonomyMatches {
   categories: string[];
   subcategories: string[];
+  canonicalFieldMatches: string[];
+  synonymMatches: Array<{
+    canonicalValue: string;
+    parentField: string;
+    normalizationTarget: string;
+  }>;
 }
 
 function value(row: DictionaryRow, key: string): string {
@@ -24,12 +30,12 @@ function compileDictionaryRegex(raw: string): RegExp | undefined {
   }
 }
 
-function synonymMatches(text: string, row: DictionaryRow): boolean {
+function rowMatches(text: string, row: DictionaryRow, synonymsColumn = "synonyms"): boolean {
   const regex = compileDictionaryRegex(value(row, "regex_pattern"));
   if (regex?.test(text)) return true;
 
   const normalizedText = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
-  return value(row, "synonyms").split("|").some((synonym) => {
+  return value(row, synonymsColumn).split("|").some((synonym) => {
     const normalized = synonym.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     return normalized.length >= 4 && normalizedText.includes(` ${normalized} `);
   });
@@ -38,19 +44,37 @@ function synonymMatches(text: string, row: DictionaryRow): boolean {
 export function extractTaxonomyMatches(text: string, dictionary: TaxonomyDictionary): TaxonomyMatches {
   const categories = new Set<string>();
   const subcategories = new Set<string>();
+  const canonicalFieldMatches = new Set<string>();
+  const matchedSynonyms = new Map<string, TaxonomyMatches["synonymMatches"][number]>();
+
+  for (const row of dictionary.canonicalTaxonomy) {
+    if (!rowMatches(text, row, "synonyms (source-side phrasings)")) continue;
+
+    const canonicalField = value(row, "canonical_field");
+    if (canonicalField) canonicalFieldMatches.add(canonicalField);
+  }
 
   for (const row of dictionary.synonymDictionary) {
     const parentField = value(row, "parent_field");
-    if (parentField !== "categories" && parentField !== "subcategories") continue;
-    if (!synonymMatches(text, row)) continue;
+    if (!rowMatches(text, row)) continue;
 
     const canonicalValue = value(row, "canonical_value");
     if (!canonicalValue) continue;
 
-    (parentField === "categories" ? categories : subcategories).add(canonicalValue);
+    const normalizationTarget = value(row, "normalization_target");
+    const key = `${parentField}\u0000${canonicalValue}\u0000${normalizationTarget}`;
+    matchedSynonyms.set(key, { canonicalValue, parentField, normalizationTarget });
+
+    if (parentField === "categories") categories.add(canonicalValue);
+    if (parentField === "subcategories") subcategories.add(canonicalValue);
   }
 
-  return { categories: [...categories], subcategories: [...subcategories] };
+  return {
+    categories: [...categories],
+    subcategories: [...subcategories],
+    canonicalFieldMatches: [...canonicalFieldMatches],
+    synonymMatches: [...matchedSynonyms.values()],
+  };
 }
 
 function arrayValues(value: unknown): string[] {

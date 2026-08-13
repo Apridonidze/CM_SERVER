@@ -15,7 +15,7 @@ const GENERIC_KEYWORDS = new Set([
 
 interface MatcherIndex {
   keywords: string[];
-  certificationPatterns: RegExp[];
+  evidencePatterns: RegExp[];
 }
 
 const matcherCache = new WeakMap<TaxonomyDictionary, MatcherIndex>();
@@ -55,7 +55,7 @@ function buildMatcherIndex(dictionary: TaxonomyDictionary): MatcherIndex {
   if (cached) return cached;
 
   const keywords = new Set<string>();
-  const certificationPatterns: RegExp[] = [];
+  const evidencePatterns: RegExp[] = [];
 
   for (const row of dictionary.canonicalTaxonomy) {
     addTerms(keywords, stringValue(row, "canonical_field").replaceAll("_", " "));
@@ -65,6 +65,8 @@ function buildMatcherIndex(dictionary: TaxonomyDictionary): MatcherIndex {
   for (const row of dictionary.synonymDictionary) {
     addTerms(keywords, stringValue(row, "canonical_value").replaceAll("_", " "));
     addTerms(keywords, stringValue(row, "synonyms"));
+    const pattern = compilePattern(stringValue(row, "regex_pattern"));
+    if (pattern) evidencePatterns.push(pattern);
   }
 
   for (const row of dictionary.certificationDictionary) {
@@ -74,13 +76,13 @@ function buildMatcherIndex(dictionary: TaxonomyDictionary): MatcherIndex {
 
     for (const column of ["badge_pattern (image filename / alt)", "strong_pattern (high confidence)", "weak_pattern (low confidence)"]) {
       const pattern = compilePattern(stringValue(row, column));
-      if (pattern) certificationPatterns.push(pattern);
+      if (pattern) evidencePatterns.push(pattern);
     }
   }
 
   const matcher = {
     keywords: [...keywords].sort((a, b) => b.length - a.length),
-    certificationPatterns,
+    evidencePatterns,
   };
   matcherCache.set(dictionary, matcher);
   return matcher;
@@ -97,7 +99,7 @@ function splitIntoChunks(text: string): string[] {
 function isRelevant(chunk: string, index: MatcherIndex): boolean {
   const normalized = normalizeForMatch(chunk);
   if (index.keywords.some((keyword) => normalized.includes(` ${keyword} `))) return true;
-  return index.certificationPatterns.some((pattern) => pattern.test(chunk));
+  return index.evidencePatterns.some((pattern) => pattern.test(chunk));
 }
 
 function removeContactData(value: string): string {
