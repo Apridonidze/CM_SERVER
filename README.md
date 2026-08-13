@@ -20,12 +20,6 @@ The server runs at:
 http://localhost:8080
 ```
 
-## Scrape one page
-
-```bash
-curl -X POST "http://localhost:8080/scrape?url=https%3A%2F%2Fexample.com"
-```
-
 ## Scrape a whole website
 
 ```bash
