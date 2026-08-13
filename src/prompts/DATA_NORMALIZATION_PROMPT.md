@@ -48,3 +48,23 @@ source-side phrase instead of the canonical label.
 - Deduplicate arrays case-insensitively and remove unnecessary whitespace.
 - Never return `null` or `false`. Use an empty string (`""`) for every unavailable field,
   including unavailable multi-value fields. Return `true` only when positive evidence exists.
+
+# Learning new synonyms
+
+If the website uses a clear product, service, capability, or certification phrase that is not
+already present in the reference synonym dictionary, include an internal `_synonym_candidates`
+array alongside the canonical fields. Each candidate must quote a short phrase that appears
+verbatim in the website input and map only to an existing synonym-dictionary combination:
+
+```json
+{
+  "phrase": "source phrase",
+  "canonicalValue": "existing canonical_value",
+  "parentField": "existing parent_field",
+  "normalizationTarget": "existing normalization_target"
+}
+```
+
+Do not propose generic words, company names, unsupported concepts, inferred phrases, or mappings
+without direct source evidence. The application validates candidates before saving them for future
+websites and removes `_synonym_candidates` from the final stored company record.

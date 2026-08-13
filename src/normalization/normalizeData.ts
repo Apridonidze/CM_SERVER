@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
 import { unwrapNormalizedData } from "./completenessChecker.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
+import { findSynonymCandidates, getLearnedSynonyms, saveLearnedSynonyms } from "./learnedSynonyms.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
 import { applyTaxonomyMatches, extractTaxonomyMatches } from "./taxonomyMatches.js";
 
@@ -17,8 +18,9 @@ const systemPrompt = await fs.readFile(existsSync(builtPromptPath) ? builtPrompt
 export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Promise<Record<string, unknown>> {
     
     const dictionary = await getTaxonomyDictionary();
+    const learnedSynonyms = await getLearnedSynonyms();
     const filteredData = filterScrapedWebsiteData(scrapedData, dictionary);
-    const taxonomyMatches = extractTaxonomyMatches(scrapedData.text, dictionary);
+    const taxonomyMatches = extractTaxonomyMatches(scrapedData.text, dictionary, learnedSynonyms);
 
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
@@ -43,6 +45,16 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
         throw new Error("The normalization model did not return a JSON object");
     };
+
+    const candidates = findSynonymCandidates(normalized);
+    const sourceUrl = "url" in scrapedData ? scrapedData.url : scrapedData.canonicalUrl ?? "";
+    const learnedCount = await saveLearnedSynonyms(
+        candidates,
+        scrapedData.text,
+        sourceUrl,
+        dictionary,
+    );
+    if (learnedCount > 0) console.log(`[normalizer] Learned ${learnedCount} validated synonym mapping(s)`);
 
     return applyTaxonomyMatches(
         unwrapNormalizedData(normalized as Record<string, unknown>, dictionary),
