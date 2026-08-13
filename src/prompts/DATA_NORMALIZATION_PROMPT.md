@@ -33,6 +33,25 @@ footage appear in a particular order. Use its evidence sentences, explicit count
 values, and headquarters signal to populate the facility-related canonical fields. An explicit
 phrase such as "the two facilities" is authoritative evidence for `facility_count: 2`.
 
+# Numeric values and counts
+
+Normalize every explicitly stated quantity into the data type required by its canonical field.
+Pay equal attention to digits and number words, regardless of whether the quantity appears before
+or after its label. Convert unambiguous English number words to numbers, for example: `one` → `1`,
+`two` → `2`, `ten` → `10`, `twenty-five` → `25`, and `one hundred` → `100`. Examples:
+
+- `the company operates two facilities` → `facility_count: 2`
+- `facilities: three` → `facility_count: 3`
+- `five production lines` → `number_production_lines: 5`
+- `a team of one hundred employees` → `employee_count: 100`
+- `minimum order is five thousand units` → `moq_units_low: 5000`
+- `134,200 square feet` → numeric `134200`, not the formatted string
+
+For explicit ranges, map the lower and upper values to their corresponding minimum/maximum fields.
+Do not confuse model numbers, street numbers, years, percentages, phone numbers, ZIP/postal codes,
+SKUs, or certification numbers with business counts. Never guess a count from plural wording alone;
+when no explicit quantity exists, leave the field empty unless its XLSX inference rule permits it.
+
 # Rules
 
 - Return only a valid JSON object. Do not use Markdown or add commentary.
