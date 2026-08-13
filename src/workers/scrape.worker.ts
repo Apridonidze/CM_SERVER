@@ -196,7 +196,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     console.log(`[${workerName}] Normalization finished: ${job.url}; saving to MongoDB`);
 
-    const canonicalData = { ...finalData };
+    const canonicalData: Record<string, unknown> = { ...finalData, website: sourceUrl };
     delete canonicalData.linkedin_url;
 
     const document = {

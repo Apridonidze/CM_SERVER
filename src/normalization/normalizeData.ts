@@ -8,6 +8,7 @@ import type { ScrapedData, WebsiteData } from "../scraper/types.js";
 import { unwrapNormalizedData } from "./completenessChecker.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
+import { applyTaxonomyMatches, extractTaxonomyMatches } from "./taxonomyMatches.js";
 
 const builtPromptPath = fileURLToPath(new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url));
 const sourcePromptPath = resolve(process.cwd(), "src/prompts/DATA_NORMALIZATION_PROMPT.md");
@@ -17,6 +18,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     
     const dictionary = await getTaxonomyDictionary();
     const filteredData = filterScrapedWebsiteData(scrapedData, dictionary);
+    const taxonomyMatches = extractTaxonomyMatches(scrapedData.text, dictionary);
 
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
@@ -29,7 +31,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
             },
             {
                 role: "user",
-                content: JSON.stringify(filteredData),
+                content: JSON.stringify({ ...filteredData, taxonomyMatches }),
             },
         ],
     });
@@ -42,6 +44,9 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
         throw new Error("The normalization model did not return a JSON object");
     };
 
-    return unwrapNormalizedData(normalized as Record<string, unknown>, dictionary);
+    return applyTaxonomyMatches(
+        unwrapNormalizedData(normalized as Record<string, unknown>, dictionary),
+        taxonomyMatches,
+    );
     
 };
