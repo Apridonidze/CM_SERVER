@@ -19,6 +19,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/dictionaries ./dist/dictionaries
+COPY --from=build /app/src/prompts ./dist/prompts
 
 USER node
 EXPOSE 8080

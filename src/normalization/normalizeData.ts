@@ -1,14 +1,17 @@
 import groq from "../config/groq.js";
+import { existsSync } from "node:fs";
 import fs from 'node:fs/promises'
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
 import { unwrapNormalizedData } from "./completenessChecker.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
 
-const systemPrompt = await fs.readFile(
-    new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url), "utf8"
-);
+const builtPromptPath = fileURLToPath(new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url));
+const sourcePromptPath = resolve(process.cwd(), "src/prompts/DATA_NORMALIZATION_PROMPT.md");
+const systemPrompt = await fs.readFile(existsSync(builtPromptPath) ? builtPromptPath : sourcePromptPath, "utf8");
 
 export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Promise<Record<string, unknown>> {
     
