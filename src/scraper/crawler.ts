@@ -2,17 +2,31 @@ import * as cheerio from "cheerio";
 import { downloadPage, type HttpClientOptions } from "./http-client.js";
 
 import { inspectSite } from "./robots.js";
-import { scrapeMany, validateUrl } from "./scraper.js";
+import { scrape, scrapeMany, validateUrl } from "./scraper.js";
 import { getSocialPlatform } from "./socialLinks.js";
 import { verifiedCompanyDomains } from "./domainFilter.js";
 
 import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLocation } from "./types.js";
 
-const DEFAULT_MAX_PAGES = 100;
-const DEFAULT_MAX_DEPTH = 3;
+const DEFAULT_MAX_PAGES = 40;
+const DEFAULT_MAX_DEPTH = 2;
 const DEFAULT_MAX_SITEMAPS = 20;
 function isSocialLink(value: string): boolean {
   return getSocialPlatform(value) !== undefined;
+}
+
+const LOW_VALUE_PATH = /\/(?:blog|news|press|career|jobs?|privacy|terms|legal|cookies?|cart|checkout|account|login|search|tags?|authors?|feed)(?:\/|$)/i;
+const HIGH_VALUE_PATH = /\/(?:products?|capabilities|services|manufactur|facilit|locations?|about|company|quality|certif|industr|markets?|contact)(?:[^a-z]|$)/i;
+
+function pagePriority(value: string): number {
+  try {
+    const path = new URL(value).pathname;
+    if (path === "/" || path === "") return 100;
+    if (LOW_VALUE_PATH.test(path)) return -100;
+    return HIGH_VALUE_PATH.test(path) ? 50 : 0;
+  } catch {
+    return -100;
+  }
 }
 
 function normalizeUrl(input: string, origin: string): string | undefined {
@@ -117,15 +131,28 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
   enqueue(start.toString(), 0);
 
-  for (const url of sitemapDiscovery.pages) enqueue(url, 0);
+  for (const url of sitemapDiscovery.pages.sort((a, b) => pagePriority(b) - pagePriority(a))) {
+    if (pagePriority(url) >= 0) enqueue(url, 0);
+  }
 
   const pages: ScrapeResult[] = [];
   const batchSize = options.concurrency ?? 20;
 
   while (frontier.length && pages.length < maxPages) {
     
+    frontier.sort((a, b) => pagePriority(b.url) - pagePriority(a.url));
     const batch = frontier.splice(0, Math.min(batchSize, maxPages - pages.length));
-    const results = await scrapeMany(batch.map((item) => item.url), options);
+    const results = await scrapeMany(batch.map((item) => item.url), { ...options, browserFallback: false });
+
+    const startIndex = batch.findIndex((item) => item.url === start.toString());
+    if (startIndex >= 0) {
+      const startResult = results[startIndex];
+      // HTTP retries have already run for failures. Browser rendering is useful
+      // only when a successful response is a thin JavaScript shell.
+      if (startResult?.success && startResult.data.text.length < 800) {
+        results[startIndex] = await scrape(start.toString(), options);
+      }
+    }
 
     results.forEach((result, index) => {
 
@@ -138,7 +165,9 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
       if (options.followLinks === false || item.depth >= maxDepth || !result.success) return;
 
-      for (const link of result.data.links ?? []) enqueue(link, item.depth + 1);
+      for (const link of result.data.links ?? []) {
+        if (pagePriority(link) >= 0) enqueue(link, item.depth + 1);
+      }
 
     });
   };

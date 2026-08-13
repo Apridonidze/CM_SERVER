@@ -21,6 +21,9 @@ const POLL_INTERVAL_MS = 2_000;
 const CLAIM_TIMEOUT_MS = 30 * 60_000;
 const RATE_LIMIT_REQUEUE_MS = 30 * 60_000;
 const DEFAULT_WORKER_COUNT = 3;
+const SOCIAL_FALLBACK_FIELDS = new Set([
+  "company_name", "year_founded", "about_blurb", "hq_city", "hq_state", "hq_country",
+]);
 
 interface ScrapeJobData {
   mongoId: string;
@@ -204,9 +207,10 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
     const facilityEvidence = extractFacilityEvidence(scraped.data.text);
     const capacityEvidence = extractCapacityEvidence(scraped.data.text);
 
-    if (initialMissingFields.length > 0 && (scraped.data.socialLinks?.length ?? 0) > 0) {
+    const missingSocialFields = initialMissingFields.filter((field) => SOCIAL_FALLBACK_FIELDS.has(field));
+    if (missingSocialFields.length > 0 && (scraped.data.socialLinks?.length ?? 0) > 0) {
       console.log(
-        `[${workerName}] Checking ${scraped.data.socialLinks?.length ?? 0} social profiles: ${job.url}`,
+        `[${workerName}] Checking social profiles for ${missingSocialFields.join(", ")}: ${job.url}`,
       );
 
       const socialData = await scrapeSocialProfiles(

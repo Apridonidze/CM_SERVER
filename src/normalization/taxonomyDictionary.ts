@@ -70,3 +70,44 @@ export function serializeTaxonomyDictionary(dictionary: TaxonomyDictionary): str
     certification_dictionary: dictionary.certificationDictionary,
   });
 }
+
+function compactRow(row: DictionaryRow, columns: readonly string[]): DictionaryRow {
+  return Object.fromEntries(columns.flatMap((column) => {
+    const value = row[column];
+    return value === null || value === undefined || value === "" ? [] : [[column, value]];
+  }));
+}
+
+function textContains(value: unknown, text: string): boolean {
+  if (typeof value !== "string" || value.trim().length < 3) return false;
+  return value.split(/\s*\|\s*/).some((term) => {
+    const normalized = term.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return normalized.length >= 3 && text.includes(` ${normalized} `);
+  });
+}
+
+/**
+ * Keeps the complete output schema, but only sends evidence-relevant lookup rows
+ * to the model. The full workbook is roughly 280 KB and was being resent for
+ * every company even though most rows could not apply to that website.
+ */
+export function serializeRelevantTaxonomyDictionary(
+  dictionary: TaxonomyDictionary,
+  sourceText: string,
+): string {
+  const text = ` ${sourceText.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const canonicalTaxonomy = dictionary.canonicalTaxonomy.map((row) => compactRow(row, [
+    "canonical_field", "data_type", "normalization_target", "allowed_values_ref",
+  ]));
+  const synonymDictionary = dictionary.synonymDictionary
+    .filter((row) => textContains(row.synonyms, text) || textContains(row.canonical_value, text))
+    .map((row) => compactRow(row, [
+      "canonical_value", "parent_field", "synonyms", "normalization_target",
+    ]));
+  const certificationDictionary = dictionary.certificationDictionary
+    .filter((row) => textContains(row.display_name, text) || textContains(row.cert_key, text))
+    .map((row) => compactRow(row, ["cert_key", "display_name", "schema_field", "group"]));
+
+  return JSON.stringify({ canonical_taxonomy: canonicalTaxonomy, synonym_dictionary: synonymDictionary,
+    certification_dictionary: certificationDictionary });
+}

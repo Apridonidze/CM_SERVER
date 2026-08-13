@@ -10,7 +10,7 @@ import { extractCapacityEvidence } from "./capacityEvidence.js";
 import { extractFacilityEvidence } from "./facilityEvidence.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { findSynonymCandidates, getLearnedSynonyms, saveLearnedSynonyms } from "./learnedSynonyms.js";
-import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
+import { getTaxonomyDictionary, serializeRelevantTaxonomyDictionary } from "./taxonomyDictionary.js";
 import { applyTaxonomyMatches, extractTaxonomyMatches } from "./taxonomyMatches.js";
 
 const builtPromptPath = fileURLToPath(new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url));
@@ -33,7 +33,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
         messages: [
             {
                 role: "system",
-                content: `${systemPrompt}\n\nREFERENCE DICTIONARY (XLSX sheets 2-4):\n${serializeTaxonomyDictionary(dictionary)}`,
+                content: `${systemPrompt}\n\nCOMPACT REFERENCE DICTIONARY (complete schema, evidence-matched values):\n${serializeRelevantTaxonomyDictionary(dictionary, scrapedData.text)}`,
             },
             {
                 role: "user",
@@ -52,11 +52,8 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
 
     const candidates = findSynonymCandidates(normalized);
     const sourceUrl = "url" in scrapedData ? scrapedData.url : scrapedData.canonicalUrl ?? "";
-    const learnedCount = await saveLearnedSynonyms(
-        candidates,
-        scrapedData.text,
-        sourceUrl,
-        dictionary,
+    const learnedCount = candidates.length === 0 ? 0 : await saveLearnedSynonyms(
+        candidates, scrapedData.text, sourceUrl, dictionary,
     );
     if (learnedCount > 0) console.log(`[normalizer] Learned ${learnedCount} validated synonym mapping(s)`);
 
