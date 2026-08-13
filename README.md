@@ -1,5 +1,3 @@
-# Website Scraper
-
 ## Start locally
 
 Install dependencies:
