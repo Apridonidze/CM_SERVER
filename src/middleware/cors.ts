@@ -18,6 +18,7 @@ export function createCorsMiddleware(allowedOrigins = process.env.CORS_ORIGINS) 
 
   const options: CorsOptions = {
     origin(origin, callback) {
+      // Requests without an Origin header are not browser cross-origin requests.
       if (!origin || !origins || origins.has("*") || origins.has(origin)) {
         callback(null, true);
         return;

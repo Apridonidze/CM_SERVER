@@ -1,20 +1,24 @@
 import groq from "../config/groq.js";
 import fs from 'node:fs/promises'
 
-import type { ScrapedData } from "../scraper/types.js";
+import type { ScrapedData, WebsiteData } from "../scraper/types.js";
+import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
 
 const systemPrompt = await fs.readFile(
     new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url), "utf8"
 );
 
-export async function normalizeData(scrapedData : ScrapedData){
+export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Promise<Record<string, unknown>> {
+    const dictionary = await getTaxonomyDictionary();
+
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
+        response_format: { type: "json_object" },
 
         messages: [
             {
                 role: "system",
-                content: systemPrompt,
+                content: `${systemPrompt}\n\nREFERENCE DICTIONARY (XLSX sheets 2-4):\n${serializeTaxonomyDictionary(dictionary)}`,
             },
             {
                 role: "user",
@@ -23,5 +27,15 @@ export async function normalizeData(scrapedData : ScrapedData){
         ],
     });
 
-    return completion.choices[0]?.message.content
+    const content = completion.choices[0]?.message.content;
+
+    if (!content) throw new Error("The normalization model returned an empty response");
+
+    const normalized: unknown = JSON.parse(content);
+
+    if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
+        throw new Error("The normalization model did not return a JSON object");
+    }
+
+    return normalized as Record<string, unknown>;
 }

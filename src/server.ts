@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import corsMiddleware from "./middleware/cors.js";
+import { normalizeData } from "./normalization/normalizeData.js";
 import { scrapeSite } from "./scraper/scraper.js";
 
 const app = express();
@@ -28,12 +29,13 @@ app.post("/scrape-site", async (req, res) => {
 
     try {
         const result = await scrapeSite(url.trim());
-        res.json(result);
+        const normalizedData = await normalizeData(result.data);
+        res.json(normalizedData);
 
     } catch (error) {
-        res.status(400).json({
+        res.status(500).json({
             success: false,
-            error: { type: "INVALID_URL", message: error instanceof Error ? error.message : "Unable to crawl website" },
+            error: { type: "PROCESSING_ERROR", message: error instanceof Error ? error.message : "Unable to process website" },
         });
     }
 });
