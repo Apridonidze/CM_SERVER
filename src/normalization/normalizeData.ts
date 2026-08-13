@@ -23,5 +23,5 @@ export async function normalizeData(scrapedData : ScrapedData){
         ],
     });
 
-    return completion
+    return completion.choices[0]?.message.content
 }

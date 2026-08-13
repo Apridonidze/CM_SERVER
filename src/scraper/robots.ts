@@ -70,26 +70,37 @@ async function loadRobots(origin: URL, options: HttpClientOptions): Promise<Robo
   }
 
   if (!document.sitemaps.length) {
+
     const fallback = new URL("/sitemap.xml", origin);
+
     try {
+
       await downloadPage(fallback, { ...options, maxResponseBytes: Math.min(options.maxResponseBytes, 64 * 1024) });
       document.sitemaps.push(fallback.toString());
+
     } catch (error) {
+
       if (isScraperError(error) && error.type === "RESPONSE_TOO_LARGE") document.sitemaps.push(fallback.toString());
-    }
-  }
+    
+    };
+  };
+
   return document;
-}
+};
 
 async function getRobots(origin: URL, options: HttpClientOptions): Promise<RobotsDocument> {
+  
   const key = origin.origin;
   const cached = cache.get(key);
+  
   if (cached && cached.expiresAt > Date.now()) return cached.value;
+  
   const value = loadRobots(origin, options);
   cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value });
+  
   try { return await value; }
   catch (error) { cache.delete(key); throw error; }
-}
+};
 
 export async function inspectSite(url: URL, options: HttpClientOptions): Promise<SiteInspection> {
   const document = await getRobots(url, options);

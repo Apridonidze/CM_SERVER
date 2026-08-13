@@ -50,13 +50,13 @@ function selectAdapter(url: URL, adapters: readonly ManufacturerAdapter[]): Manu
   for (const adapter of adapters) {
 
     try { if (adapter.canHandle(url)) return adapter; }
-    catch {}
+    catch {};
 
-  }
+  };
   
   return genericAdapter;
 
-}
+};
 
 function failure(input: string, started: number, error: unknown): ScrapeFailure {
 

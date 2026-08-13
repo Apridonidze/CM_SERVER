@@ -51,6 +51,7 @@ app.post("/scrape-site", async (req, res) => {
     try {
         const result = await scrapeSite(url.trim());
         res.json(result);
+
     } catch (error) {
         res.status(400).json({
             success: false,
