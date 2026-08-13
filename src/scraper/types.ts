@@ -101,6 +101,7 @@ export interface ScrapeSiteResult {
 
 export interface WebsiteData {
   url: string;
+  socialLinks?: string[];
   companyName: string;
   numberOfFacilities: number;
   locations: WebsiteLocation[];

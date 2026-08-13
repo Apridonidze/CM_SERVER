@@ -1,8 +1,13 @@
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
 import type { DictionaryRow, TaxonomyDictionary } from "./taxonomyDictionary.js";
 
-const DEFAULT_MAX_TEXT_LENGTH = 50_000;
+const DEFAULT_MAX_TEXT_LENGTH = 25_000;
 const MIN_KEYWORD_LENGTH = 3;
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const URL_PATTERN = /\b(?:https?:\/\/|www\.)\S+/gi;
+const PHONE_PATTERN = /(?:\+?\d[\d\s().-]{7,}\d)/g;
+const CONTACT_PHRASE_PATTERN = /\b(?:call|contact|email|fax|follow|message|phone|telephone)\s+(?:our|us|me)\b/gi;
+const BOILERPLATE_PATTERN = /^(?:learn more|read more|on (?:facebook|instagram|linkedin|tiktok|twitter|x|youtube)|subscribe|sign up|log in|login|home|menu)$/i;
 const GENERIC_KEYWORDS = new Set([
   "and", "body", "category", "company", "data", "field", "name", "notes", "other",
   "page", "service", "source", "text", "type", "value", "website",
@@ -12,6 +17,8 @@ interface MatcherIndex {
   keywords: string[];
   certificationPatterns: RegExp[];
 }
+
+const matcherCache = new WeakMap<TaxonomyDictionary, MatcherIndex>();
 
 function stringValue(row: DictionaryRow, column: string): string {
   const value = row[column];
@@ -44,6 +51,9 @@ function compilePattern(value: string): RegExp | undefined {
 }
 
 function buildMatcherIndex(dictionary: TaxonomyDictionary): MatcherIndex {
+  const cached = matcherCache.get(dictionary);
+  if (cached) return cached;
+
   const keywords = new Set<string>();
   const certificationPatterns: RegExp[] = [];
 
@@ -68,7 +78,12 @@ function buildMatcherIndex(dictionary: TaxonomyDictionary): MatcherIndex {
     }
   }
 
-  return { keywords: [...keywords].sort((a, b) => b.length - a.length), certificationPatterns };
+  const matcher = {
+    keywords: [...keywords].sort((a, b) => b.length - a.length),
+    certificationPatterns,
+  };
+  matcherCache.set(dictionary, matcher);
+  return matcher;
 }
 
 function splitIntoChunks(text: string): string[] {
@@ -83,6 +98,22 @@ function isRelevant(chunk: string, index: MatcherIndex): boolean {
   const normalized = normalizeForMatch(chunk);
   if (index.keywords.some((keyword) => normalized.includes(` ${keyword} `))) return true;
   return index.certificationPatterns.some((pattern) => pattern.test(chunk));
+}
+
+function removeContactData(value: string): string {
+  return value
+    .replace(EMAIL_PATTERN, " ")
+    .replace(URL_PATTERN, " ")
+    .replace(PHONE_PATTERN, " ")
+    .replace(CONTACT_PHRASE_PATTERN, " ");
+}
+
+function compactText(value: string): string {
+  return removeContactData(value)
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function extractRelevantWebsiteText(
@@ -108,19 +139,24 @@ export function extractRelevantWebsiteText(
     const chunk = chunks[index];
     if (!chunk) continue;
 
-    const dedupeKey = chunk.toLowerCase();
+    const cleanedChunk = compactText(chunk);
+    if (cleanedChunk.length < 3 || BOILERPLATE_PATTERN.test(cleanedChunk)) continue;
+
+    const dedupeKey = cleanedChunk.toLowerCase();
     if (seen.has(dedupeKey)) continue;
 
     const remaining = maxLength - length;
     if (remaining <= 0) break;
 
-    const value = chunk.slice(0, remaining);
+    const value = cleanedChunk.slice(0, remaining).trim();
+    if (!value) break;
+
     selected.push(value);
     seen.add(dedupeKey);
     length += value.length + 2;
   }
 
-  return selected.join("\n\n");
+  return selected.join("\n");
 }
 
 export function filterScrapedWebsiteData<T extends ScrapedData | WebsiteData>(

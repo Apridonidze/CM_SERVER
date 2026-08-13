@@ -1,0 +1,103 @@
+import type { TaxonomyDictionary } from "./taxonomyDictionary.js";
+
+function canonicalFields(dictionary: TaxonomyDictionary): string[] {
+  return [...new Set(dictionary.canonicalTaxonomy.map((row) => row.canonical_field)
+    .filter((value): value is string => typeof value === "string" && value.trim() !== ""))];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+export function unwrapNormalizedData(
+  data: Record<string, unknown>,
+  dictionary: TaxonomyDictionary,
+): Record<string, unknown> {
+  const fields = new Set(canonicalFields(dictionary));
+  let best = data;
+  let bestMatches = Object.keys(data).filter((key) => fields.has(key)).length;
+  const queue = Object.values(data);
+
+  while (queue.length > 0) {
+    const candidate = asRecord(queue.shift());
+    if (!candidate) continue;
+
+    const matches = Object.keys(candidate).filter((key) => fields.has(key)).length;
+    if (matches > bestMatches) {
+      best = candidate;
+      bestMatches = matches;
+    }
+
+    queue.push(...Object.values(candidate));
+  }
+
+  return best;
+}
+
+function sanitizeValue(value: unknown): unknown {
+  if (value === null || value === undefined || value === false) return "";
+  if (Array.isArray(value)) return value.map(sanitizeValue).filter((item) => item !== "");
+
+  if (typeof value === "object") {
+    const object = Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, sanitizeValue(item)]),
+    );
+    return Object.keys(object).length === 0 ? "" : object;
+  }
+
+  return value;
+}
+
+export function isMissingValue(value: unknown): boolean {
+  if (value === null || value === undefined || value === false) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0 || value.every(isMissingValue);
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).every(isMissingValue);
+  return false;
+}
+
+function isMeaningfulEvidence(value: unknown): boolean {
+  if (isMissingValue(value) || value === 0) return false;
+  if (Array.isArray(value)) return value.some(isMeaningfulEvidence);
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).some(isMeaningfulEvidence);
+  return true;
+}
+
+export function completeNormalizedData(
+  data: Record<string, unknown>,
+  dictionary: TaxonomyDictionary,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    canonicalFields(dictionary).map((field) => {
+      const value = sanitizeValue(data[field]);
+      return [field, isMissingValue(value) ? "" : value];
+    }),
+  );
+}
+
+export function hasPopulatedCanonicalData(
+  data: Record<string, unknown>,
+  dictionary: TaxonomyDictionary,
+): boolean {
+  return canonicalFields(dictionary).some((field) => isMeaningfulEvidence(data[field]));
+}
+
+export function getMissingFields(data: Record<string, unknown>, dictionary: TaxonomyDictionary): string[] {
+  return canonicalFields(dictionary).filter((field) => isMissingValue(data[field]));
+}
+
+export function fillMissingFields(
+  primary: Record<string, unknown>,
+  fallback: Record<string, unknown>,
+  dictionary: TaxonomyDictionary,
+): Record<string, unknown> {
+  const merged = { ...primary };
+
+  for (const field of getMissingFields(primary, dictionary)) {
+    if (!isMissingValue(fallback[field])) merged[field] = fallback[field];
+  }
+
+  return completeNormalizedData(merged, dictionary);
+}

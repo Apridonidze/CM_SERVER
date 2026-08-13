@@ -26,6 +26,20 @@ function networkError(error: unknown): ScraperError {
 
 };
 
+function clientRedirect(html: string): string | undefined {
+  const metaRefresh = html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url\s*=\s*([^"';>]+)[^"']*["']/i);
+  if (metaRefresh?.[1]) return metaRefresh[1].trim();
+
+  // Only interpret script assignments as navigation on tiny redirect-shell pages.
+  // Full sites commonly contain unrelated assignments such as `location.href = "microsoft-edge:"`.
+  if (html.length > 2_000) return undefined;
+
+  const scriptRedirect = html.match(
+    /(?:window\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']|(?:window\.)?location\.replace\(\s*["']([^"']+)["']\s*\)/i,
+  );
+  return (scriptRedirect?.[1] ?? scriptRedirect?.[2])?.trim();
+}
+
 export async function downloadPage(url: URL, options: HttpClientOptions): Promise<HttpResponse> {
   try {
   
@@ -92,7 +106,21 @@ export async function downloadPage(url: URL, options: HttpClientOptions): Promis
     
     }
   
-    return { statusCode: response.statusCode, finalUrl, html: Buffer.concat(chunks, size).toString("utf8"), headers };
+    const html = Buffer.concat(chunks, size).toString("utf8");
+    const redirectLocation = clientRedirect(html);
+
+    if (redirectLocation) {
+      if (options.maxRedirects < 1) {
+        throw createScraperError("HTTP_ERROR", `Too many redirects (maximum ${options.maxRedirects})`, response.statusCode);
+      }
+
+      return downloadPage(new URL(redirectLocation, currentUrl), {
+        ...options,
+        maxRedirects: options.maxRedirects - 1,
+      });
+    }
+
+    return { statusCode: response.statusCode, finalUrl, html, headers };
   
   } catch (error) {
     

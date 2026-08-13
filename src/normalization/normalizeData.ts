@@ -2,6 +2,7 @@ import groq from "../config/groq.js";
 import fs from 'node:fs/promises'
 
 import type { ScrapedData, WebsiteData } from "../scraper/types.js";
+import { unwrapNormalizedData } from "./completenessChecker.js";
 import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { getTaxonomyDictionary, serializeTaxonomyDictionary } from "./taxonomyDictionary.js";
 
@@ -38,6 +39,6 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
         throw new Error("The normalization model did not return a JSON object");
     };
 
-    return normalized as Record<string, unknown>;
+    return unwrapNormalizedData(normalized as Record<string, unknown>, dictionary);
     
 };
