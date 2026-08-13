@@ -4,7 +4,7 @@ import { downloadPage, type HttpClientOptions } from "./http-client.js";
 import { inspectSite } from "./robots.js";
 import { scrapeMany, validateUrl } from "./scraper.js";
 
-import type { ScrapeSiteOptions, ScrapeSiteResult } from "./types.js";
+import type { AggregatedSiteData, ScrapeSiteOptions, ScrapeSiteResult } from "./types.js";
 
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_MAX_DEPTH = 3;
@@ -34,6 +34,66 @@ function httpOptions(options: ScrapeSiteOptions): HttpClientOptions {
     maxRedirects: options.maxRedirects ?? 5,
   };
 
+};
+
+function addUnique(target: string[], value: string | undefined): void {
+  if (value && !target.includes(value)) target.push(value);
+};
+
+function combine(values: readonly string[]): string {
+  return [...new Set(values.filter(Boolean))].join("\n\n");
+};
+
+function aggregatePages(pages: ScrapeSiteResult["pages"]): AggregatedSiteData {
+  const data: AggregatedSiteData = {
+    text: "",
+    title: "",
+    productName: "",
+    description: "",
+    canonicalUrl: "",
+    fields: {},
+    tables: [],
+    jsonLd: [],
+    metadata: {},
+    links: [],
+  };
+  const textParts: string[] = [];
+  const titles: string[] = [];
+  const productNames: string[] = [];
+  const descriptions: string[] = [];
+  const canonicalUrls: string[] = [];
+  const fieldValues: Record<string, string[]> = {};
+  const metadataValues: Record<string, string[]> = {};
+
+  for (const page of pages) {
+    if (!page.success) continue;
+    if (page.data.text) textParts.push(page.data.text);
+    addUnique(titles, page.data.title);
+    addUnique(productNames, page.data.productName);
+    addUnique(descriptions, page.data.description);
+    addUnique(canonicalUrls, page.data.canonicalUrl);
+
+    for (const [key, value] of Object.entries(page.data.fields)) {
+      const values = fieldValues[key] ??= [];
+      addUnique(values, value);
+    };
+    data.tables.push(...page.data.tables);
+    data.jsonLd.push(...page.data.jsonLd);
+    for (const [key, value] of Object.entries(page.data.metadata)) {
+      const values = metadataValues[key] ??= [];
+      addUnique(values, value);
+    };
+    for (const link of page.data.links ?? []) addUnique(data.links, link);
+  };
+
+  data.text = combine(textParts);
+  data.title = combine(titles);
+  data.productName = combine(productNames);
+  data.description = combine(descriptions);
+  data.canonicalUrl = combine(canonicalUrls);
+  for (const [key, values] of Object.entries(fieldValues)) data.fields[key] = combine(values);
+  for (const [key, values] of Object.entries(metadataValues)) data.metadata[key] = combine(values);
+  return data;
 };
 
 async function discoverFromSitemaps( sitemapUrls: readonly string[], origin: string, options: ScrapeSiteOptions,): Promise<{ pages: string[]; sitemaps: string[] }> {
@@ -140,6 +200,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
   return {
     startUrl: start.toString(), pages,
+    data: aggregatePages(pages),
     discoveredUrls: queued.size, scrapedUrls: visited.size,
     sitemaps: sitemapDiscovery.sitemaps,
     truncated: frontier.length > 0 || queued.size >= maxPages,

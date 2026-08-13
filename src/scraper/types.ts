@@ -84,10 +84,24 @@ export interface ScrapeSiteOptions extends ScrapeManyOptions {
 export interface ScrapeSiteResult {
   startUrl: string;
   pages: ScrapeResult[];
+  data: AggregatedSiteData;
   discoveredUrls: number;
   scrapedUrls: number;
   sitemaps: string[];
   truncated: boolean;
+}
+
+export interface AggregatedSiteData {
+  text: string;
+  title: string;
+  productName: string;
+  description: string;
+  canonicalUrl: string;
+  fields: Record<string, string>;
+  tables: Array<Record<string, string>>;
+  jsonLd: unknown[];
+  metadata: Record<string, string>;
+  links: string[];
 }
 
 export interface ManufacturerAdapter {
