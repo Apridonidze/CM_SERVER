@@ -48,10 +48,14 @@ export async function withRetry<T>(
 }
 
 export function parseRetryAfter(value: string | string[] | undefined): number | undefined {
+  
   const raw = Array.isArray(value) ? value[0] : value;
   if (!raw) return undefined;
+
   const seconds = Number(raw);
   if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;
+
   const date = Date.parse(raw);
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
-}
+
+};

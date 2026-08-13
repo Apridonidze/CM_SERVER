@@ -43,8 +43,10 @@ export async function mapConcurrent<T, R>(items: readonly T[], concurrency: numb
 
   async function worker(): Promise<void> {
     while (nextIndex < items.length) {
+
       const index = nextIndex++;
       results[index] = await mapper(items[index] as T, index);
+      
     }
   }
   

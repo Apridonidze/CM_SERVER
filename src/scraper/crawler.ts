@@ -66,8 +66,10 @@ function aggregatePages(pages: ScrapeSiteResult["pages"]): AggregatedSiteData {
   const metadataValues: Record<string, string[]> = {};
 
   for (const page of pages) {
+
     if (!page.success) continue;
     if (page.data.text) textParts.push(page.data.text);
+
     addUnique(titles, page.data.title);
     addUnique(productNames, page.data.productName);
     addUnique(descriptions, page.data.description);
@@ -77,13 +79,17 @@ function aggregatePages(pages: ScrapeSiteResult["pages"]): AggregatedSiteData {
       const values = fieldValues[key] ??= [];
       addUnique(values, value);
     };
+
     data.tables.push(...page.data.tables);
     data.jsonLd.push(...page.data.jsonLd);
+
     for (const [key, value] of Object.entries(page.data.metadata)) {
       const values = metadataValues[key] ??= [];
       addUnique(values, value);
     };
+
     for (const link of page.data.links ?? []) addUnique(data.links, link);
+
   };
 
   data.text = combine(textParts);
@@ -91,9 +97,12 @@ function aggregatePages(pages: ScrapeSiteResult["pages"]): AggregatedSiteData {
   data.productName = combine(productNames);
   data.description = combine(descriptions);
   data.canonicalUrl = combine(canonicalUrls);
+
   for (const [key, values] of Object.entries(fieldValues)) data.fields[key] = combine(values);
   for (const [key, values] of Object.entries(metadataValues)) data.metadata[key] = combine(values);
+
   return data;
+  
 };
 
 async function discoverFromSitemaps( sitemapUrls: readonly string[], origin: string, options: ScrapeSiteOptions,): Promise<{ pages: string[]; sitemaps: string[] }> {

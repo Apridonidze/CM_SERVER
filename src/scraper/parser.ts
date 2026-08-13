@@ -14,58 +14,103 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     const tableFields: Record<string, string> = {};
 
     $(table).find("tr").each((__, row) => {
+
       const cells = $(row).children("th,td").map((___, cell) => clean($(cell).text())).get();
+
       if (cells.length === 2 && cells[0] && cells[1]) {
+
         tableFields[cells[0]] = cells[1];
         fields[cells[0]] = cells[1];
+
       }
     });
+
     if (Object.keys(tableFields).length) tables.push(tableFields);
 
   });
+
   $("dl").each((_, list) => {
+
     $(list).find("dt").each((__, term) => {
+
       const key = clean($(term).text());
       const value = clean($(term).next("dd").first().text());
+
       if (key && value) fields[key] = value;
+
     });
   });
+
   $("[class*='spec'], [class*='attribute'], [class*='feature']").each((_, element) => {
+
     const children = $(element).children();
+    
     if (children.length === 2) {
+
       const key = clean(children.eq(0).text()).replace(/:\s*$/, "");
       const value = clean(children.eq(1).text());
+
       if (key && value && key !== value) fields[key] ??= value;
+
     }
   });
+
   const jsonLd: unknown[] = [];
+
   $("script[type='application/ld+json']").each((_, script) => {
+
     const raw = $(script).text().trim();
     if (!raw) return;
+
     try { const parsed: unknown = JSON.parse(raw); Array.isArray(parsed) ? jsonLd.push(...parsed) : jsonLd.push(parsed); }
     catch { }
+
   });
+
   const metadata: Record<string, string> = {};
   $("meta[name], meta[property]").each((_, meta) => {
+
     const key = $(meta).attr("name") ?? $(meta).attr("property");
     const value = $(meta).attr("content");
+
     if (key && value) metadata[key] = value;
+
   });
+
   const canonical = $("link[rel='canonical']").first().attr("href");
   let canonicalUrl: string | undefined;
-  if (canonical) { try { canonicalUrl = new URL(canonical, url).toString(); } catch { canonicalUrl = canonical; } }
+
+  if (canonical) {
+    try { 
+
+      canonicalUrl = new URL(canonical, url).toString(); 
+
+    }catch {
+
+      canonicalUrl = canonical;
+
+    };
+  };
+
   const title = clean($("title").first().text());
   const productName = clean($("h1").first().text());
+
   const links = [...new Set($("a[href]").map((_, anchor) => {
+
     const href = $(anchor).attr("href");
     if (!href) return null;
+
     try {
+
       const resolved = new URL(href, url);
       resolved.hash = "";
       return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.toString() : null;
+      
     } catch { return null; }
   }).get())];
+
   $("script, style, noscript, template, svg, canvas, head").remove();
+
   const visibleText = clean($("body").text());
   const result: ScrapedData = {
     title, productName,
@@ -73,6 +118,8 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     text: visibleText,
     fields, tables, jsonLd, metadata, links,
   };
+
   if (canonicalUrl !== undefined) result.canonicalUrl = canonicalUrl;
   return result;
-}
+
+};

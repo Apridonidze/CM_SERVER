@@ -26,43 +26,66 @@ const defaults = {
 };
 
 export function validateUrl(input: string): URL {
+
   let url: URL;
-  try { url = new URL(input); }
-  catch { throw createScraperError("INVALID_URL", "Malformed URL"); }
+  
+  try {
+    url = new URL(input);
+  }catch {
+    throw createScraperError("INVALID_URL", "Malformed URL");
+  };
+  
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw createScraperError("INVALID_URL", "Only HTTP and HTTPS URLs are supported");
-  }
+  };
+  
   if (!url.hostname) throw createScraperError("INVALID_URL", "URL must include a hostname");
+  
   return url;
-}
+
+};
 
 function selectAdapter(url: URL, adapters: readonly ManufacturerAdapter[]): ManufacturerAdapter {
+  
   for (const adapter of adapters) {
+
     try { if (adapter.canHandle(url)) return adapter; }
     catch {}
+
   }
+  
   return genericAdapter;
+
 }
 
 function failure(input: string, started: number, error: unknown): ScrapeFailure {
+
   const known = isScraperError(error)
     ? error
     : createScraperError("PARSE_ERROR", error instanceof Error ? error.message : "Failed to parse page");
+
   const attempts = typeof error === "object" && error !== null && "attempts" in error && typeof error.attempts === "number"
     ? error.attempts : 1;
+
   const result: ScrapeFailure = {
     success: false,
     url: input,
     error: { type: known.type, message: known.message },
     metadata: { durationMs: Date.now() - started, attempts },
   };
+  
   if (known.statusCode !== undefined) result.statusCode = known.statusCode;
+  
   return result;
-}
+
+};
 
 export async function scrape(input: string, options: ScrapeOptions = {}): Promise<ScrapeResult> {
+
   const started = Date.now();
+
   try {
+
     const url = validateUrl(input);
     const adapter = selectAdapter(url, options.adapters ?? []);
     const httpOptions = {
@@ -72,9 +95,11 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
       maxRedirects: options.maxRedirects ?? defaults.maxRedirects,
     };
     const site = await inspectSite(url, httpOptions);
+
     if (!site.allowed) {
       throw createScraperError("ROBOTS_DISALLOWED", `Scraping is disallowed by ${site.robotsUrl}`);
     }
+
     const retried = await withRetry(
       () => downloadPage(url, httpOptions),
       {
@@ -85,9 +110,15 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
       },
       (error, attempt, delayMs) => options.logger?.debug?.("Retrying scrape", { url: input, error, attempt, delayMs }),
     );
+
     let data;
-    try { data = adapter.parse(retried.value.html, retried.value.finalUrl); }
-    catch (error) { throw createScraperError("PARSE_ERROR", error instanceof Error ? error.message : "Failed to parse page"); }
+
+    try {
+      data = adapter.parse(retried.value.html, retried.value.finalUrl);
+    }catch (error) {
+      throw createScraperError("PARSE_ERROR", error instanceof Error ? error.message : "Failed to parse page");
+    };
+    
     return {
       success: true, url: input, finalUrl: retried.value.finalUrl, statusCode: retried.value.statusCode, data,
       metadata: {
@@ -98,20 +129,31 @@ export async function scrape(input: string, options: ScrapeOptions = {}): Promis
         sitemaps: site.sitemaps,
       },
     };
-  } catch (error) { return failure(input, started, error); }
-}
+
+  }catch (error) {
+    return failure(input, started, error);
+  };
+};
 
 export async function scrapeMany(inputs: readonly string[], options: ScrapeManyOptions = {}): Promise<ScrapeResult[]> {
+  
   const concurrency = options.concurrency ?? defaults.concurrency;
   const perDomainConcurrency = options.perDomainConcurrency ?? defaults.perDomainConcurrency;
   const limiter = createDomainLimiter(perDomainConcurrency);
+  
   return mapConcurrent(inputs, concurrency, async (input) => {
+    
     let domain: string;
-    try { domain = validateUrl(input).hostname.toLowerCase(); }
-    catch { return scrape(input, options); }
+    
+    try {
+      domain = validateUrl(input).hostname.toLowerCase();
+    }catch {
+      return scrape(input, options);
+    };
+
     return limiter.run(domain, () => scrape(input, options));
   });
-}
+};
 
 export type { AggregatedSiteData, ManufacturerAdapter, ScrapeManyOptions, ScrapeOptions, ScrapeResult, ScrapeSiteOptions, ScrapeSiteResult } from "./types.js";
 export { genericAdapter } from "./adapters/generic.adapter.js";
