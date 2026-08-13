@@ -54,10 +54,24 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
   const canonical = $("link[rel='canonical']").first().attr("href");
   let canonicalUrl: string | undefined;
   if (canonical) { try { canonicalUrl = new URL(canonical, url).toString(); } catch { canonicalUrl = canonical; } }
+  const title = clean($("title").first().text());
+  const productName = clean($("h1").first().text());
+  const links = [...new Set($("a[href]").map((_, anchor) => {
+    const href = $(anchor).attr("href");
+    if (!href) return null;
+    try {
+      const resolved = new URL(href, url);
+      resolved.hash = "";
+      return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.toString() : null;
+    } catch { return null; }
+  }).get())];
+  $("script, style, noscript, template, svg, canvas, head").remove();
+  const visibleText = clean($("body").text());
   const result: ScrapedData = {
-    title: clean($("title").first().text()), productName: clean($("h1").first().text()),
+    title, productName,
     description: metadata.description ?? metadata["og:description"] ?? "",
-    fields, tables, jsonLd, metadata,
+    text: visibleText,
+    fields, tables, jsonLd, metadata, links,
   };
   if (canonicalUrl !== undefined) result.canonicalUrl = canonicalUrl;
   return result;

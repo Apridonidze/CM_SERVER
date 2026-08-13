@@ -113,7 +113,8 @@ export async function scrapeMany(inputs: readonly string[], options: ScrapeManyO
   });
 }
 
-export type { ManufacturerAdapter, ScrapeManyOptions, ScrapeOptions, ScrapeResult } from "./types.js";
+export type { ManufacturerAdapter, ScrapeManyOptions, ScrapeOptions, ScrapeResult, ScrapeSiteOptions, ScrapeSiteResult } from "./types.js";
 export { genericAdapter } from "./adapters/generic.adapter.js";
 export { inspectSite } from "./robots.js";
+export { scrapeSite } from "./crawler.js";
 export { closeHttpClient } from "./http-client.js";

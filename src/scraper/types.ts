@@ -12,11 +12,13 @@ export interface ScrapedData {
   title: string;
   productName: string;
   description: string;
+  text: string;
   canonicalUrl?: string;
   fields: Record<string, string>;
   tables: Array<Record<string, string>>;
   jsonLd: unknown[];
   metadata: Record<string, string>;
+  links?: string[];
 }
 
 export interface ScrapeMetadata {
@@ -69,6 +71,23 @@ export interface ScrapeOptions {
 export interface ScrapeManyOptions extends ScrapeOptions {
   concurrency?: number;
   perDomainConcurrency?: number;
+}
+
+export interface ScrapeSiteOptions extends ScrapeManyOptions {
+  maxPages?: number;
+  maxDepth?: number;
+  maxSitemapFiles?: number;
+  useSitemaps?: boolean;
+  followLinks?: boolean;
+}
+
+export interface ScrapeSiteResult {
+  startUrl: string;
+  pages: ScrapeResult[];
+  discoveredUrls: number;
+  scrapedUrls: number;
+  sitemaps: string[];
+  truncated: boolean;
 }
 
 export interface ManufacturerAdapter {
