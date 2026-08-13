@@ -8,6 +8,7 @@ import {
   getMissingFields,
   hasPopulatedCanonicalData,
 } from "../normalization/completenessChecker.js";
+import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
 import { applyFacilityEvidence, extractFacilityEvidence } from "../normalization/facilityEvidence.js";
 import { normalizeData } from "../normalization/normalizeData.js";
 import { getTaxonomyDictionary } from "../normalization/taxonomyDictionary.js";
@@ -201,6 +202,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     let finalData = normalized;
     const facilityEvidence = extractFacilityEvidence(scraped.data.text);
+    const capacityEvidence = extractCapacityEvidence(scraped.data.text);
 
     if (initialMissingFields.length > 0 && (scraped.data.socialLinks?.length ?? 0) > 0) {
       console.log(
@@ -228,6 +230,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     const canonicalData: Record<string, unknown> = { ...finalData, website: sourceUrl };
     Object.assign(canonicalData, applyFacilityEvidence(canonicalData, facilityEvidence));
+    Object.assign(canonicalData, applyCapacityEvidence(canonicalData, capacityEvidence));
     delete canonicalData.linkedin_url;
     canonicalData.domains = scraped.data.observedDomains ?? [];
 

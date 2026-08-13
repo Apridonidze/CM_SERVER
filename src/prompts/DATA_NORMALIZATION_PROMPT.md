@@ -33,6 +33,11 @@ footage appear in a particular order. Use its evidence sentences, explicit count
 values, and headquarters signal to populate the facility-related canonical fields. An explicit
 phrase such as "the two facilities" is authoritative evidence for `facility_count: 2`.
 
+The payload may include `capacityEvidence`. Use `annualUnitsCapacity` for
+`annual_units_capacity`. A `productPortfolioCount` means the number of distinct products or SKUs
+the company manufactures; it is not a production batch size, MOQ, order minimum, or capacity.
+Preserve that claim in `notes` unless the taxonomy gains a dedicated portfolio-count field.
+
 # Numeric values and counts
 
 Normalize every explicitly stated quantity into the data type required by its canonical field.
@@ -51,6 +56,10 @@ For explicit ranges, map the lower and upper values to their corresponding minim
 Do not confuse model numbers, street numbers, years, percentages, phone numbers, ZIP/postal codes,
 SKUs, or certification numbers with business counts. Never guess a count from plural wording alone;
 when no explicit quantity exists, leave the field empty unless its XLSX inference rule permits it.
+In particular, `we manufacture 2,000+ products` describes portfolio breadth and must never become
+`min_batch_size`, `max_batch_size`, `moq_units_low`, or `moq_units_high`. Only fill batch or MOQ
+fields when the same evidence explicitly says batch, run, order minimum, MOQ, units per order, or
+another phrase authorized by that field's XLSX rules.
 
 # Rules
 
