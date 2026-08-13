@@ -63,6 +63,35 @@ async function claimNextUrl(): Promise<UrlJob | null> {
   );
 }
 
+async function recoverInterruptedClaims(): Promise<void> {
+  const database = await getDatabase();
+  const claimedJobs = await database.collection<UrlJob>("urls").find({
+    processing: true,
+    failed: { $ne: true },
+  }).toArray();
+  let recovered = 0;
+
+  for (const claimedJob of claimedJobs) {
+    const bullJob = await scrapeQueue.getJob(claimedJob._id.toHexString());
+    const state = bullJob ? await bullJob.getState() : "missing";
+
+    if (["active", "waiting", "delayed", "prioritized", "waiting-children"].includes(state)) {
+      continue;
+    }
+
+    await bullJob?.remove();
+    await database.collection<UrlJob>("urls").updateOne(
+      { _id: claimedJob._id },
+      { $unset: { processing: "", processingAt: "" } },
+    );
+    recovered += 1;
+  }
+
+  if (recovered > 0) {
+    console.log(`[scrape-dispatcher] Recovered ${recovered} interrupted MongoDB URL claims`);
+  }
+}
+
 async function processUrl(job: UrlJob, workerName: string): Promise<void> {
   const database = await getDatabase();
   const startedAt = Date.now();
@@ -224,7 +253,13 @@ export function startScrapeWorkers(): () => Promise<void> {
 
   console.log(`[scrape-dispatcher] Started ${count} BullMQ workers; waiting for URLs`);
 
-  void (async () => {
+  const dispatcherPromise = (async () => {
+    try {
+      await recoverInterruptedClaims();
+    } catch (error) {
+      console.error("[scrape-dispatcher] Startup recovery error", error);
+    }
+
     while (!stopped) {
       try {
         const job = await claimNextUrl();
@@ -264,6 +299,7 @@ export function startScrapeWorkers(): () => Promise<void> {
   return async () => {
     stopped = true;
     console.log("[scrape-dispatcher] Stop requested");
+    await dispatcherPromise;
     await Promise.all(workers.map((worker) => worker.close()));
     await scrapeQueue.close();
   };
