@@ -305,6 +305,29 @@ function jobLockDuration(): number {
   return Number.isFinite(value) && value >= 30_000 ? value : DEFAULT_JOB_LOCK_DURATION_MS;
 }
 
+async function reportWorkerError(workerName: string, error: Error): Promise<void> {
+  const lockJobId = error.message.match(
+    /^(?:could not renew lock for job|Missing lock for job)\s+([^.\s]+)/i,
+  )?.[1];
+
+  if (lockJobId) {
+    try {
+      const job = await scrapeQueue.getJob(lockJobId);
+      const state = job ? await job.getState() : "missing";
+      if (state === "completed" || state === "failed") {
+        console.warn(
+          `[${workerName}] Ignored late BullMQ lock event for terminal job ${lockJobId} (${state})`,
+        );
+        return;
+      }
+    } catch (stateError) {
+      console.error(`[${workerName}] Unable to inspect BullMQ lock error state`, stateError);
+    }
+  }
+
+  console.error(`[${workerName}] BullMQ worker error`, error);
+}
+
 export function startScrapeWorkers(): () => Promise<void> {
   let stopped = false;
   let waitingForWork = false;
@@ -345,8 +368,8 @@ export function startScrapeWorkers(): () => Promise<void> {
         });
     });
 
-    worker.on("lockRenewalFailed", (jobIds) => {
-      console.error(`[${workerName}] Unable to renew BullMQ lock for job(s): ${jobIds.join(", ")}`);
+    worker.on("error", (error) => {
+      void reportWorkerError(workerName, error);
     });
 
     worker.on("failed", (job, error) => {

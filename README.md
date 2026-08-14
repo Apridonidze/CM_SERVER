@@ -208,7 +208,10 @@ Scraping uses a ten-minute BullMQ job lock and renews it at least once per
 minute. This prevents long crawls from losing job ownership. Override the lock
 duration (minimum 30 seconds) with `SCRAPE_JOB_LOCK_DURATION_MS`. Requirement
 reconciliation runs after BullMQ marks scraping complete, so matching cannot
-delay job completion or cause a missing-lock error.
+delay job completion or cause a missing-lock error. Late lock-manager events are
+checked against Redis job state: races for already completed or failed jobs are
+reported as harmless warnings, while lock failures for non-terminal jobs remain
+errors requiring attention.
 
 ### `GET /matching`
 
