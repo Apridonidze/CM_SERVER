@@ -228,13 +228,59 @@ function renderMatches(records) {
   }).join("");
 }
 
+function displayValue(value) {
+  if (Array.isArray(value)) return value.join(", ");
+  if (value && typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return value ?? "";
+}
+
+function renderUnmatchedRequirements(requirements) {
+  const section = document.querySelector("#unmatched-section");
+  const list = document.querySelector("#unmatched-list");
+  const unmatched = requirements.filter((requirement) =>
+    requirement.matchingStatus === "completed" && Number(requirement.matchCount || 0) === 0);
+
+  section.hidden = unmatched.length === 0;
+  list.innerHTML = unmatched.map((requirement) => {
+    const criteria = requirement.matchingCriteria || {};
+    const parameters = [
+      ["Quantity", `${requirement.quantity}${requirement.unit ? ` ${requirement.unit}` : ""}`],
+      ["Description", requirement.description],
+      ["Geography", criteria.geography],
+      ["Categories", criteria.categories],
+      ["OTC required", criteria.otcRequired],
+      ["MOQ bands", criteria.moqBands],
+      ["Certifications", criteria.certifications],
+      ["Formats", criteria.formats],
+      ["Annual capacity", criteria.requiredAnnualCapacity],
+      ["Target price", requirement.targetPrice === undefined
+        ? undefined
+        : `${requirement.targetPrice}${requirement.currency ? ` ${requirement.currency}` : ""}`],
+      ["Required by", requirement.requiredBy ? new Date(requirement.requiredBy).toLocaleDateString() : undefined],
+      ["Specifications", requirement.specifications],
+    ].filter(([, value]) => value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length));
+
+    return `<article class="match-group unmatched-card">
+      <header class="match-group-header">
+        <div><h2>${escapeHtml(requirement.productName)}</h2><p>Submitted ${escapeHtml(new Date(requirement.createdAt).toLocaleString())}</p></div>
+        <span class="match-count no-match-count">0 matches</span>
+      </header>
+      <dl class="requirement-parameters">
+        ${parameters.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(displayValue(value))}</dd></div>`).join("")}
+      </dl>
+    </article>`;
+  }).join("");
+}
+
 async function loadMatches() {
   const status = document.querySelector("#matches-status");
   status.hidden = false;
   status.textContent = "Loading matches…";
   try {
-    const data = await api("/matching");
-    renderMatches(data.matching || []);
+    const [matchingData, requirementData] = await Promise.all([api("/matching"), api("/requirements")]);
+    renderMatches(matchingData.matching || []);
+    renderUnmatchedRequirements(requirementData.requirements || []);
   } catch (error) {
     status.textContent = error.message;
   }

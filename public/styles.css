@@ -98,6 +98,15 @@ small { color: var(--muted); font-weight: 450; }
 .reasons { margin: 13px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; list-style: none; }
 .reasons li { padding: 5px 8px; border-radius: 6px; background: #f0f3ef; color: #556159; font-size: 11px; }
 .rank { color: var(--muted); font-size: 12px; font-weight: 750; }
+.unmatched-section { margin-top: 52px; }
+.subsection-heading { margin-bottom: 20px; }
+.subsection-heading h2 { font-family: Georgia, serif; font-size: 30px; font-weight: 500; margin: 10px 0 6px; }
+.subsection-heading p { color: var(--muted); margin: 0; }
+.no-match-count { color: var(--danger); background: #f8e9e7; }
+.requirement-parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; margin: 0; padding: 24px 28px; }
+.requirement-parameters div { min-width: 0; }
+.requirement-parameters dt { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.requirement-parameters dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: 14px; }
 
 @media (max-width: 800px) {
   .site-header { padding: 0 18px; gap: 12px; }
@@ -112,5 +121,6 @@ small { color: var(--muted); font-weight: 450; }
   .page { padding-top: 42px; }
   .page-heading { align-items: flex-start; }
   .manufacturer { grid-template-columns: 64px 1fr; padding: 20px; }
+  .requirement-parameters { grid-template-columns: 1fr; padding: 20px; }
   .rank { display: none; }
 }

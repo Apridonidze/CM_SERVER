@@ -248,6 +248,18 @@ Successful response:
 }
 ```
 
+### `GET /requirements`
+
+Returns all requirements belonging to the authenticated user, newest first.
+This includes matching status, match count, product details, specifications, and
+matching criteria, allowing clients to display completed requirements that have
+no manufacturer matches.
+
+```bash
+curl http://localhost:8080/requirements \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
 ## Scrape a whole website
 
 ```bash

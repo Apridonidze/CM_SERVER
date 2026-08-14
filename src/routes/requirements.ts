@@ -8,6 +8,30 @@ import { requirementMatchingQueue } from "../queues/matching.queue.js";
 
 const requirementsRouter = Router();
 
+requirementsRouter.get("/", validateJwt, async (req, res) => {
+  try {
+    const database = await getDatabase();
+    const documents = await database.collection("requirements")
+      .find({ userId: new ObjectId(req.user!.id) })
+      .sort({ createdAt: -1 })
+      .toArray();
+    const requirements = documents.map(({ _id, ...document }) => ({
+      id: _id.toHexString(),
+      ...document,
+    }));
+
+    res.json({ success: true, requirements });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        type: "DATABASE_ERROR",
+        message: error instanceof Error ? error.message : "Unable to load requirements",
+      },
+    });
+  }
+});
+
 function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === "string" && value.trim() !== "");
 }
