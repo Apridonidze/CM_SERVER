@@ -65,3 +65,17 @@ export interface MatchingResult {
   evaluatedCount: number;
   hardFilterPassedCount: number;
 }
+
+export interface MatchingDocument {
+  userId: ObjectId;
+  username: string;
+  requirementId: ObjectId;
+  productName: string;
+  quantity: number;
+  matchingCriteria?: MatchingCriteria;
+  matches: ManufacturerMatch[];
+  evaluatedCount: number;
+  hardFilterPassedCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}

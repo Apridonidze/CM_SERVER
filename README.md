@@ -139,6 +139,7 @@ Successful requests return HTTP `201` with the inserted requirement:
     "updatedAt": "2026-08-14T00:00:00.000Z"
   },
   "matching": {
+    "id": "MONGODB_MATCHING_ID",
     "matches": [
       {
         "manufacturerId": "MONGODB_MANUFACTURER_ID",
@@ -157,6 +158,54 @@ Successful requests return HTTP `201` with the inserted requirement:
     "evaluatedCount": 50,
     "hardFilterPassedCount": 8
   }
+}
+```
+
+When at least one manufacturer matches, the ranked result set is also stored in
+the MongoDB `matching` collection. It contains the authenticated user's ID and
+username, the requirement ID, the requirement's product and matching criteria,
+the ranked matches, evaluation counts, and timestamps. Empty match sets are not
+stored.
+
+### `GET /matching`
+
+Returns all stored matching result sets belonging to the authenticated user,
+newest first. The server always derives the user ID from the JWT; the endpoint
+does not accept a username or user ID query parameter.
+
+```bash
+curl http://localhost:8080/matching \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+Successful response:
+
+```json
+{
+  "success": true,
+  "matching": [
+    {
+      "id": "MONGODB_MATCHING_ID",
+      "userId": "MONGODB_USER_ID",
+      "username": "test-user",
+      "requirementId": "MONGODB_REQUIREMENT_ID",
+      "productName": "Stainless steel bolts",
+      "quantity": 1000,
+      "matches": [
+        {
+          "manufacturerId": "MONGODB_MANUFACTURER_ID",
+          "companyName": "Example Manufacturer",
+          "percentage": 83,
+          "reasons": ["Matched geography: united states"],
+          "matchedFields": ["geography"]
+        }
+      ],
+      "evaluatedCount": 50,
+      "hardFilterPassedCount": 8,
+      "createdAt": "2026-08-14T00:00:00.000Z",
+      "updatedAt": "2026-08-14T00:00:00.000Z"
+    }
+  ]
 }
 ```
 

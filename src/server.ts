@@ -3,6 +3,7 @@ import express from "express";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
 import authRouter from "./routes/auth.js";
+import matchingRouter from "./routes/matching.js";
 import requirementsRouter from "./routes/requirements.js";
 import scrapedDataRouter from "./routes/scraped-data.js";
 import uploaderRouter from "./routes/url.js";
@@ -28,6 +29,7 @@ app.use("/url", uploaderRouter);
 app.use("/scraped-data", scrapedDataRouter);
 app.use("/auth", authRouter);
 app.use("/requirements", requirementsRouter);
+app.use("/matching", matchingRouter);
 
 const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
