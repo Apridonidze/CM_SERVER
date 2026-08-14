@@ -11,6 +11,7 @@ import scrapedDataRouter from "./routes/scraped-data.js";
 import uploaderRouter from "./routes/url.js";
 import { closeBrowserRenderer, closeHttpClient } from "./scraper/scraper.js";
 import { startScrapeWorkers } from "./workers/scrape.worker.js";
+import { startMatchingWorkers } from "./workers/matching.worker.js";
 
 const app = express();
 app.use(corsMiddleware);
@@ -46,10 +47,11 @@ const server = app.listen(PORT, () => {
 });
 
 const stopScrapeWorkers = startScrapeWorkers();
+const stopMatchingWorkers = startMatchingWorkers();
 const stopRequirementRematchScheduler = startRequirementRematchScheduler();
 
 async function shutdown(): Promise<void> {
-    await Promise.all([stopScrapeWorkers(), stopRequirementRematchScheduler()]);
+    await Promise.all([stopScrapeWorkers(), stopMatchingWorkers(), stopRequirementRematchScheduler()]);
     await Promise.all([closeHttpClient(), closeBrowserRenderer()]);
     server.close();
     await disconnectMongoDB();

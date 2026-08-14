@@ -1,11 +1,10 @@
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
-import { findMatchingManufacturers } from "../matching/matcher.js";
-import { saveMatchingResult } from "../matching/storage.js";
 import type { MatchingCriteria } from "../matching/types.js";
 import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
+import { requirementMatchingQueue } from "../queues/matching.queue.js";
 
 const requirementsRouter = Router();
 
@@ -121,33 +120,37 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
       ...(requiredByDate === undefined ? {} : { requiredBy: requiredByDate }),
       ...(matchingCriteria === undefined ? {} : { matchingCriteria }),
       status: "open" as const,
+      matchingStatus: "pending" as const,
       createdAt: now,
       updatedAt: now,
     };
 
     const database = await getDatabase();
-    const matchableRequirement = {
-      productName: requirement.productName,
-      quantity: requirement.quantity,
-      ...(matchingCriteria === undefined ? {} : { matchingCriteria }),
-    };
-    const matching = await findMatchingManufacturers(database, matchableRequirement);
     const result = await database.collection("requirements").insertOne(requirement);
-    const matchingId = await saveMatchingResult(
-      database,
-      { userId: requirement.userId, username: req.user!.username },
-      result.insertedId,
-      matchableRequirement,
-      matching,
-    );
+    try {
+      await requirementMatchingQueue.add(
+        "match-requirement",
+        { requirementId: result.insertedId.toHexString() },
+        { jobId: result.insertedId.toHexString() },
+      );
+    } catch (queueError) {
+      // The periodic reconciliation scheduler will retry this saved requirement.
+      await database.collection("requirements").updateOne(
+        { _id: result.insertedId },
+        {
+          $set: {
+            matchingStatus: "pending",
+            matchingQueueError: queueError instanceof Error ? queueError.message : "Unable to queue matching",
+          },
+        },
+      );
+      console.error(`[requirements] Matching queue unavailable for ${result.insertedId.toHexString()}`, queueError);
+    }
 
-    res.status(201).json({
+    res.status(202).json({
       success: true,
       requirement: { id: result.insertedId.toHexString(), ...requirement },
-      matching: {
-        ...matching,
-        ...(matchingId === undefined ? {} : { id: matchingId.toHexString() }),
-      },
+      matching: { status: "pending" },
     });
   } catch (error) {
     res.status(500).json({

@@ -150,7 +150,8 @@ curl -X POST http://localhost:8080/requirements \
   }'
 ```
 
-Successful requests return HTTP `201` with the inserted requirement:
+Successful requests return HTTP `202` as soon as the requirement is stored and
+its matching job is queued. Manufacturer matching does not block this request:
 
 ```json
 {
@@ -161,31 +162,21 @@ Successful requests return HTTP `201` with the inserted requirement:
     "productName": "Stainless steel bolts",
     "quantity": 1000,
     "status": "open",
+    "matchingStatus": "pending",
     "createdAt": "2026-08-14T00:00:00.000Z",
     "updatedAt": "2026-08-14T00:00:00.000Z"
   },
   "matching": {
-    "id": "MONGODB_MATCHING_ID",
-    "matches": [
-      {
-        "manufacturerId": "MONGODB_MANUFACTURER_ID",
-        "companyName": "Example Manufacturer",
-        "website": "https://manufacturer.example",
-        "percentage": 83,
-        "reasons": [
-          "Matched geography: united states",
-          "Matched category: skincare",
-          "Has required OTC capability",
-          "Matched 1/2 requested certifications: iso 22716"
-        ],
-        "matchedFields": ["geography", "categories", "otc", "moq", "certifications", "formats"]
-      }
-    ],
-    "evaluatedCount": 50,
-    "hardFilterPassedCount": 8
+    "status": "pending"
   }
 }
 ```
+
+The `requirement-matching` BullMQ workers load the saved requirement, calculate
+the ranked manufacturers, upsert the `matching` collection, and update the
+requirement's `matchingStatus`, `matchCount`, and matching timestamps. Configure
+worker concurrency with `MATCHING_WORKERS` (default `2`). Queue submission
+failures do not lose the requirement; scheduled reconciliation picks it up.
 
 When at least one manufacturer matches, the ranked result set is also stored in
 the MongoDB `matching` collection. It contains the authenticated user's ID and

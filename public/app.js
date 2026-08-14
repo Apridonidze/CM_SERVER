@@ -178,14 +178,13 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
   };
 
   button.disabled = true;
-  button.textContent = "Matching…";
+  button.textContent = "Saving…";
   try {
-    const data = await api("/requirements", { method: "POST", body: JSON.stringify(payload) });
-    const count = data.matching?.matches?.length || 0;
+    await api("/requirements", { method: "POST", body: JSON.stringify(payload) });
     message.classList.add("success");
-    message.textContent = count ? `Requirement saved with ${count} match${count === 1 ? "" : "es"}.` : "Requirement saved, but no manufacturers matched.";
+    message.textContent = "Requirement saved. Manufacturer matching is running in the background.";
     form.reset();
-    if (count) showView("matches");
+    setTimeout(() => showView("matches"), 700);
   } catch (error) {
     message.textContent = error.message;
   } finally {

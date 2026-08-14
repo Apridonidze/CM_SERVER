@@ -1,0 +1,105 @@
+import { ObjectId, type Db } from "mongodb";
+import { findMatchingManufacturers } from "./matcher.js";
+import { saveMatchingResult } from "./storage.js";
+import type { MatchingCriteria, MatchingResult, MatchableRequirement } from "./types.js";
+
+interface RequirementDocument extends MatchableRequirement {
+  _id: ObjectId;
+  userId: ObjectId;
+  status: "open";
+  matchingCriteria?: MatchingCriteria;
+}
+
+interface UserDocument {
+  _id: ObjectId;
+  username: string;
+}
+
+export interface ProcessRequirementResult {
+  matching: MatchingResult;
+  matchingId?: ObjectId;
+}
+
+const activeRequirements = new Map<string, Promise<ProcessRequirementResult>>();
+
+async function performRequirementMatching(
+  database: Db,
+  requirementId: ObjectId,
+): Promise<ProcessRequirementResult> {
+  const requirements = database.collection<RequirementDocument>("requirements");
+  const requirement = await requirements.findOne({ _id: requirementId, status: "open" });
+  if (!requirement) throw new Error(`Open requirement ${requirementId.toHexString()} was not found`);
+
+  await requirements.updateOne(
+    { _id: requirementId },
+    {
+      $set: { matchingStatus: "processing", matchingStartedAt: new Date() },
+      $unset: { matchingError: "", matchingQueueError: "" },
+    },
+  );
+
+  try {
+    const user = await database.collection<UserDocument>("users").findOne({ _id: requirement.userId });
+    if (!user) throw new Error(`User ${requirement.userId.toHexString()} was not found`);
+
+    const matchableRequirement: MatchableRequirement = {
+      productName: requirement.productName,
+      quantity: requirement.quantity,
+      ...(requirement.matchingCriteria === undefined
+        ? {}
+        : { matchingCriteria: requirement.matchingCriteria }),
+    };
+    const matching = await findMatchingManufacturers(database, matchableRequirement);
+    const matchingId = await saveMatchingResult(
+      database,
+      { userId: requirement.userId, username: user.username },
+      requirement._id,
+      matchableRequirement,
+      matching,
+    );
+    const now = new Date();
+
+    await requirements.updateOne(
+      { _id: requirementId },
+      {
+        $set: {
+          matchingStatus: "completed",
+          lastMatchedAt: now,
+          matchingCompletedAt: now,
+          matchCount: matching.matches.length,
+        },
+        $unset: { matchingError: "" },
+      },
+    );
+
+    return { matching, ...(matchingId === undefined ? {} : { matchingId }) };
+  } catch (error) {
+    await requirements.updateOne(
+      { _id: requirementId },
+      {
+        $set: {
+          matchingStatus: "failed",
+          matchingError: error instanceof Error ? error.message : "Unable to match requirement",
+          matchingFailedAt: new Date(),
+        },
+      },
+    );
+    throw error;
+  }
+}
+
+/** Prevents the queue worker and reconciliation scheduler matching one requirement concurrently. */
+export function processRequirementMatching(
+  database: Db,
+  requirementId: ObjectId,
+): Promise<ProcessRequirementResult> {
+  const key = requirementId.toHexString();
+  const active = activeRequirements.get(key);
+  if (active) return active;
+
+  const run = performRequirementMatching(database, requirementId).finally(() => {
+    activeRequirements.delete(key);
+  });
+  activeRequirements.set(key, run);
+  return run;
+}
