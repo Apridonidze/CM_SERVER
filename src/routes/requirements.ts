@@ -58,10 +58,10 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     matchingCriteria: rawMatchingCriteria,
   } = req.body ?? {};
 
-  if (typeof productName !== "string" || productName.trim() === "") {
+  if (typeof productName !== "string" || productName.trim() === "" || productName.trim().length > 500) {
     res.status(400).json({
       success: false,
-      error: { type: "INVALID_REQUEST", message: 'Body field "productName" is required' },
+      error: { type: "INVALID_REQUEST", message: 'Body field "productName" must be between 1 and 500 characters' },
     });
     return;
   }
@@ -74,10 +74,11 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     return;
   }
 
-  if (!isOptionalString(unit) || !isOptionalString(description)) {
+  if (!isOptionalString(unit) || !isOptionalString(description) ||
+      (unit?.length ?? 0) > 100 || (description?.length ?? 0) > 10_000) {
     res.status(400).json({
       success: false,
-      error: { type: "INVALID_REQUEST", message: 'Fields "unit" and "description" must be non-empty strings' },
+      error: { type: "INVALID_REQUEST", message: 'Fields "unit" and "description" are invalid or too long' },
     });
     return;
   }
@@ -86,6 +87,14 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     res.status(400).json({
       success: false,
       error: { type: "INVALID_REQUEST", message: 'Field "specifications" must be an object' },
+    });
+    return;
+  }
+
+  if (specifications !== undefined && JSON.stringify(specifications).length > 50_000) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "specifications" must not exceed 50,000 characters' },
     });
     return;
   }

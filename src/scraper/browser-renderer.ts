@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright";
 import type { HttpResponse } from "./types.js";
+import { assertPublicHttpUrl } from "./urlSafety.js";
 
 const DEFAULT_WAIT_MS = 2_000;
 const MAX_SCROLL_STEPS = 12;
@@ -86,6 +87,7 @@ export interface BrowserRenderOptions {
 }
 
 export async function renderPage(url: URL, options: BrowserRenderOptions): Promise<HttpResponse> {
+  await assertPublicHttpUrl(url);
   await acquireContextSlot();
   const browser = await getBrowser();
   let context;
@@ -99,8 +101,16 @@ export async function renderPage(url: URL, options: BrowserRenderOptions): Promi
 
     await page.route("**/*", async (route) => {
       const resourceType = route.request().resourceType();
-      if (["font", "image", "media"].includes(resourceType)) await route.abort();
-      else await route.continue();
+      if (["font", "image", "media"].includes(resourceType)) {
+        await route.abort();
+        return;
+      }
+      try {
+        await assertPublicHttpUrl(route.request().url());
+        await route.continue();
+      } catch {
+        await route.abort();
+      }
     });
 
     const response = await page.goto(url.toString(), {

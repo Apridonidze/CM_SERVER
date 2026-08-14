@@ -1,7 +1,8 @@
 import "dotenv/config";
 import type { ConnectionOptions } from "bullmq";
+import { Redis, type RedisOptions } from "ioredis";
 
-export const redisConnection: ConnectionOptions = {
+const options = {
   host: process.env.REDIS_HOST?.trim() || "127.0.0.1",
   port: Number(process.env.REDIS_PORT) || 6379,
   ...(process.env.REDIS_USERNAME?.trim() ? { username: process.env.REDIS_USERNAME.trim() } : {}),
@@ -12,4 +13,18 @@ export const redisConnection: ConnectionOptions = {
   keepAlive: 10_000,
   enableReadyCheck: true,
   maxRetriesPerRequest: null,
-};
+} satisfies RedisOptions;
+
+export const redisConnection: ConnectionOptions = options;
+let applicationRedis: Redis | undefined;
+
+export function getRedisClient(): Redis {
+  applicationRedis ??= new Redis(options);
+  return applicationRedis;
+}
+
+export async function closeRedisClient(): Promise<void> {
+  const client = applicationRedis;
+  applicationRedis = undefined;
+  if (client) await client.quit().catch(() => client.disconnect());
+}

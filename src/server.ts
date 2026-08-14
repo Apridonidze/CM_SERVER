@@ -1,5 +1,6 @@
 import app, { servesUi } from "./app.js";
 import { disconnectMongoDB } from "./config/mongodb.js";
+import { closeRedisClient } from "./config/redis.js";
 import { initializeDatabase } from "./database/initialize.js";
 import { startRequirementRematchScheduler } from "./matching/scheduler.js";
 import { closeBrowserRenderer, closeHttpClient } from "./scraper/scraper.js";
@@ -20,6 +21,7 @@ const stopScheduler = startRequirementRematchScheduler();
 async function shutdown(): Promise<void> {
   await Promise.all([stopScrapeWorkers(), stopMatchingWorkers(), stopScheduler()]);
   await Promise.all([closeHttpClient(), closeBrowserRenderer()]);
+  await closeRedisClient();
   server.close();
   await disconnectMongoDB();
 }

@@ -2,6 +2,7 @@ import { Router } from "express";
 import jwt from "jsonwebtoken";
 import type { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 
 interface UserDocument {
   _id: ObjectId;
@@ -13,15 +14,15 @@ interface UserDocument {
 
 const authRouter = Router();
 
-authRouter.post("/login", async (req, res) => {
+authRouter.post("/login", rateLimit("auth-login", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
   const username: unknown = req.body?.username;
 
-  if (typeof username !== "string" || username.trim() === "") {
+  if (typeof username !== "string" || username.trim() === "" || username.trim().length > 100) {
     res.status(400).json({
       success: false,
       error: {
         type: "INVALID_REQUEST",
-        message: 'Body field "username" must be a non-empty string',
+        message: 'Body field "username" must be between 1 and 100 characters',
       },
     });
     return;

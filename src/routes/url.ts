@@ -1,9 +1,13 @@
 import { Router } from "express";
+import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
+import validateJwt from "../middleware/auth.js";
+import { rateLimit } from "../middleware/rateLimit.js";
+import { assertPublicHttpUrl } from "../scraper/urlSafety.js";
 
 const uploaderRouter = Router();
 
-uploaderRouter.post("/", async (req, res) => {
+uploaderRouter.post("/", validateJwt, rateLimit("url-submit", Number(process.env.URL_RATE_LIMIT) || 60), async (req, res) => {
   const url = req.query.url;
 
   if (typeof url !== "string" || url.trim() === "") {
@@ -15,15 +19,25 @@ uploaderRouter.post("/", async (req, res) => {
   }
 
   try {
+    const safeUrl = await assertPublicHttpUrl(url.trim());
+    safeUrl.hash = "";
+    const normalizedUrl = safeUrl.toString().replace(/\/$/, "");
     const database = await getDatabase();
-    const result = await database.collection<{ url: string }>("urls").insertOne({ url: url.trim() });
+    const saved = await database.collection<{ _id: ObjectId; url: string; urlKey: string }>("urls")
+      .findOneAndUpdate(
+        { urlKey: normalizedUrl.toLowerCase() },
+        { $setOnInsert: { url: normalizedUrl, urlKey: normalizedUrl.toLowerCase() } },
+        { upsert: true, returnDocument: "after" },
+      );
+    if (!saved) throw new Error("Unable to save URL");
 
-    res.status(201).json({ success: true, id: result.insertedId });
+    res.status(201).json({ success: true, id: saved._id });
   } catch (error) {
-    res.status(500).json({
+    const invalidUrl = error instanceof Error && /URL|HTTP|network address|ports/i.test(error.message);
+    res.status(invalidUrl ? 400 : 500).json({
       success: false,
       error: {
-        type: "DATABASE_ERROR",
+        type: invalidUrl ? "INVALID_URL" : "DATABASE_ERROR",
         message: error instanceof Error ? error.message : "Unable to save URL",
       },
     });

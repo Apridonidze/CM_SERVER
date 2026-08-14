@@ -1,6 +1,7 @@
 import { Agent, request } from "undici";
 import { parseRetryAfter } from "./retry.js";
 import { createScraperError, isScraperError, type HttpResponse, type ScraperError } from "./types.js";
+import { assertPublicHttpUrl } from "./urlSafety.js";
 
 const DEFAULT_HEADERS = {
   "user-agent": "ProductScraper/1.0 (+direct-http)",
@@ -47,6 +48,8 @@ export async function downloadPage(url: URL, options: HttpClientOptions): Promis
     let response;
   
     for (let redirects = 0; ; redirects += 1) {
+
+      await assertPublicHttpUrl(currentUrl);
 
       response = await request(currentUrl, {
         dispatcher, method: "GET", headers: { ...DEFAULT_HEADERS, ...options.headers },

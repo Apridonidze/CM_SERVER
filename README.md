@@ -278,11 +278,18 @@ curl http://localhost:8080/requirements \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
-## Scrape a whole website
+## Queue a website for scraping
 
 ```bash
-curl -X POST "http://localhost:8080/scrape-site?url=https%3A%2F%2Fexample.com"
+curl -X POST "http://localhost:8080/url?url=https%3A%2F%2Fexample.com" \
+  -H "Authorization: Bearer YOUR_TOKEN"
 ```
+
+URL submission is authenticated, rate-limited, deduplicated, and restricted to
+public HTTP/HTTPS destinations on standard ports. DNS and every direct HTTP or
+browser request are checked to prevent access to loopback, private, link-local,
+and reserved networks. Configure per-minute login and URL submission limits
+with `AUTH_RATE_LIMIT` and `URL_RATE_LIMIT`.
 
 The crawler preserves first-party manufacturing, product, service, and
 capability links found in header dropdowns, navigation menus, and footers. These

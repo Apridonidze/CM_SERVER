@@ -4,6 +4,7 @@ import { getDatabase } from "../config/mongodb.js";
 import { redisConnection } from "../config/redis.js";
 import { processRequirementMatching } from "../matching/processRequirement.js";
 import { requirementMatchingQueue, type RequirementMatchingJobData } from "../queues/matching.queue.js";
+import { logger } from "../observability/logger.js";
 
 const DEFAULT_MATCHING_WORKERS = 2;
 
@@ -18,21 +19,27 @@ export function startMatchingWorkers(): () => Promise<void> {
     const worker = new Worker<RequirementMatchingJobData>(
       "requirement-matching",
       async (job) => {
+        const startedAt = Date.now();
         const requirementId = new ObjectId(job.data.requirementId);
         const database = await getDatabase();
         const result = await processRequirementMatching(database, requirementId);
-        console.log(
-          `[${workerName}] Requirement ${requirementId.toHexString()} matched with ` +
-          `${result.matching.matches.length} manufacturer(s)`,
-        );
+        logger.info("requirement_matching_completed", {
+          worker: workerName,
+          jobId: job.id,
+          requirementId: requirementId.toHexString(),
+          durationMs: Date.now() - startedAt,
+          evaluatedCount: result.matching.evaluatedCount,
+          hardFilterPassedCount: result.matching.hardFilterPassedCount,
+          matchCount: result.matching.matches.length,
+        });
       },
       { connection: redisConnection, concurrency: 1, lockDuration: 5 * 60_000 },
     );
 
     worker.on("failed", (job, error) => {
-      console.error(
-        `[${workerName}] Requirement matching job ${job?.id ?? "unknown"} failed: ${error.message}`,
-      );
+      logger.error("requirement_matching_failed", {
+        worker: workerName, jobId: job?.id, error: error.message,
+      });
     });
     worker.on("error", (error) => {
       console.error(`[${workerName}] BullMQ worker error`, error);

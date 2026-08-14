@@ -1,5 +1,6 @@
 import app, { servesUi } from "./app.js";
 import { disconnectMongoDB } from "./config/mongodb.js";
+import { closeRedisClient } from "./config/redis.js";
 import { initializeDatabase } from "./database/initialize.js";
 import { requirementMatchingQueue } from "./queues/matching.queue.js";
 
@@ -14,6 +15,7 @@ void initializeDatabase().catch((error: unknown) => console.error("[database] In
 async function shutdown(): Promise<void> {
   server.close();
   await requirementMatchingQueue.close();
+  await closeRedisClient();
   await disconnectMongoDB();
 }
 

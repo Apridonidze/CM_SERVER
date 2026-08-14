@@ -17,6 +17,7 @@ export function ensureDatabaseIndexes(database: Db): Promise<void> {
     database.collection("matching").createIndex({ userId: 1, _id: -1 }),
     database.collection("matching").createIndex({ requirementId: 1 }, { unique: true }),
     database.collection("urls").createIndex({ failed: 1, retryAt: 1, processing: 1, processingAt: 1 }),
+    database.collection("urls").createIndex({ urlKey: 1 }, { unique: true, sparse: true }),
     database.collection("scraped-data").createIndex({ sourceUrl: 1 }),
     database.collection("scraped-data").createIndex({ "search.geography": 1 }),
     database.collection("scraped-data").createIndex({ "search.categories": 1 }),

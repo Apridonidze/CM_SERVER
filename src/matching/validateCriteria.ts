@@ -2,8 +2,9 @@ import type { MatchingCriteria } from "./types.js";
 
 function stringArray(value: unknown, field: string): string[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) {
-    throw new Error(`Field "matchingCriteria.${field}" must be a non-empty array of strings`);
+  if (!Array.isArray(value) || value.length === 0 || value.length > 50 ||
+      value.some((item) => typeof item !== "string" || item.trim() === "" || item.length > 200)) {
+    throw new Error(`Field "matchingCriteria.${field}" must contain 1 to 50 strings of at most 200 characters`);
   }
   return [...new Set(value.map((item) => (item as string).trim()))];
 }
