@@ -46,8 +46,6 @@ authRouter.post("/login", async (req, res) => {
     const database = await getDatabase();
     const users = database.collection<UserDocument>("users");
 
-    await users.createIndex({ usernameKey: 1 }, { unique: true });
-
     const savedUser = await users.findOneAndUpdate(
       { usernameKey },
       {

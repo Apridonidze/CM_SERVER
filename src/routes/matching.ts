@@ -3,24 +3,27 @@ import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
 import { getMatchingResultsForUser } from "../matching/storage.js";
 import validateJwt from "../middleware/auth.js";
+import { pageMetadata, parsePagination } from "./pagination.js";
 
 const matchingRouter = Router();
 
 matchingRouter.get("/", validateJwt, async (req, res) => {
   try {
+    const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();
-    const documents = await getMatchingResultsForUser(database, new ObjectId(req.user!.id));
+    const documents = await getMatchingResultsForUser(database, new ObjectId(req.user!.id), limit, before);
     const matching = documents.map(({ _id, ...document }) => ({
       id: _id.toHexString(),
       ...document,
     }));
 
-    res.json({ success: true, matching });
+    res.json({ success: true, matching, page: pageMetadata(documents.map(({ _id }) => _id), limit) });
   } catch (error) {
-    res.status(500).json({
+    const invalidRequest = error instanceof Error && error.message.startsWith("Query parameter");
+    res.status(invalidRequest ? 400 : 500).json({
       success: false,
       error: {
-        type: "DATABASE_ERROR",
+        type: invalidRequest ? "INVALID_REQUEST" : "DATABASE_ERROR",
         message: error instanceof Error ? error.message : "Unable to load matching results",
       },
     });

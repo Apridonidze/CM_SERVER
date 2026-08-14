@@ -5,27 +5,31 @@ import type { MatchingCriteria } from "../matching/types.js";
 import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
 import { requirementMatchingQueue } from "../queues/matching.queue.js";
+import { pageMetadata, parsePagination } from "./pagination.js";
 
 const requirementsRouter = Router();
 
 requirementsRouter.get("/", validateJwt, async (req, res) => {
   try {
+    const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();
     const documents = await database.collection("requirements")
-      .find({ userId: new ObjectId(req.user!.id) })
-      .sort({ createdAt: -1 })
+      .find({ userId: new ObjectId(req.user!.id), ...(before ? { _id: { $lt: before } } : {}) })
+      .sort({ _id: -1 })
+      .limit(limit)
       .toArray();
     const requirements = documents.map(({ _id, ...document }) => ({
       id: _id.toHexString(),
       ...document,
     }));
 
-    res.json({ success: true, requirements });
+    res.json({ success: true, requirements, page: pageMetadata(documents.map(({ _id }) => _id), limit) });
   } catch (error) {
-    res.status(500).json({
+    const invalidRequest = error instanceof Error && error.message.startsWith("Query parameter");
+    res.status(invalidRequest ? 400 : 500).json({
       success: false,
       error: {
-        type: "DATABASE_ERROR",
+        type: invalidRequest ? "INVALID_REQUEST" : "DATABASE_ERROR",
         message: error instanceof Error ? error.message : "Unable to load requirements",
       },
     });

@@ -2,6 +2,8 @@ import "dotenv/config";
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { disconnectMongoDB } from "./config/mongodb.js";
+import { getDatabase } from "./config/mongodb.js";
+import { ensureDatabaseIndexes } from "./database/indexes.js";
 import corsMiddleware from "./middleware/cors.js";
 import { startRequirementRematchScheduler } from "./matching/scheduler.js";
 import authRouter from "./routes/auth.js";
@@ -49,6 +51,10 @@ const server = app.listen(PORT, () => {
 const stopScrapeWorkers = startScrapeWorkers();
 const stopMatchingWorkers = startMatchingWorkers();
 const stopRequirementRematchScheduler = startRequirementRematchScheduler();
+
+void getDatabase().then(ensureDatabaseIndexes).catch((error: unknown) => {
+    console.error("[database] Unable to ensure indexes", error);
+});
 
 async function shutdown(): Promise<void> {
     await Promise.all([stopScrapeWorkers(), stopMatchingWorkers(), stopRequirementRematchScheduler()]);

@@ -62,7 +62,13 @@ export async function saveMatchingResult(
 export async function getMatchingResultsForUser(
   database: Db,
   userId: ObjectId,
+  limit: number,
+  before?: ObjectId,
 ): Promise<Array<WithId<MatchingDocument>>> {
   await ensureIndexes(database);
-  return collection(database).find({ userId }).sort({ createdAt: -1 }).toArray();
+  return collection(database)
+    .find({ userId, ...(before ? { _id: { $lt: before } } : {}) })
+    .sort({ _id: -1 })
+    .limit(limit)
+    .toArray();
 }

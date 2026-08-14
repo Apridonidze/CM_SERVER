@@ -1,19 +1,28 @@
 import { Router } from "express";
 import { getDatabase } from "../config/mongodb.js";
+import validateJwt from "../middleware/auth.js";
+import { pageMetadata, parsePagination } from "./pagination.js";
 
 const scrapedDataRouter = Router();
 
-scrapedDataRouter.get("/", async (_req, res) => {
+scrapedDataRouter.get("/", validateJwt, async (req, res) => {
   try {
+    const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();
-    const data = await database.collection("scraped-data").find({}).toArray();
+    const documents = await database.collection("scraped-data")
+      .find(before ? { _id: { $lt: before } } : {})
+      .sort({ _id: -1 })
+      .limit(limit)
+      .toArray();
+    const data = documents.map(({ _id, ...document }) => ({ id: _id.toHexString(), ...document }));
 
-    res.json(data);
+    res.json({ success: true, data, page: pageMetadata(documents.map(({ _id }) => _id), limit) });
   } catch (error) {
-    res.status(500).json({
+    const invalidRequest = error instanceof Error && error.message.startsWith("Query parameter");
+    res.status(invalidRequest ? 400 : 500).json({
       success: false,
       error: {
-        type: "DATABASE_ERROR",
+        type: invalidRequest ? "INVALID_REQUEST" : "DATABASE_ERROR",
         message: error instanceof Error ? error.message : "Unable to load scraped data",
       },
     });

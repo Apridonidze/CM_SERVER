@@ -1,0 +1,25 @@
+import type { Db } from "mongodb";
+
+const indexPromises = new WeakMap<Db, Promise<void>>();
+
+export function ensureDatabaseIndexes(database: Db): Promise<void> {
+  let pending = indexPromises.get(database);
+  if (pending) return pending;
+
+  pending = Promise.all([
+    database.collection("users").createIndex({ usernameKey: 1 }, { unique: true }),
+    database.collection("requirements").createIndex({ userId: 1, _id: -1 }),
+    database.collection("requirements").createIndex({ status: 1, lastMatchedAt: 1 }),
+    database.collection("matching").createIndex({ userId: 1, _id: -1 }),
+    database.collection("matching").createIndex({ requirementId: 1 }, { unique: true }),
+    database.collection("urls").createIndex({ failed: 1, retryAt: 1, processing: 1, processingAt: 1 }),
+    database.collection("scraped-data").createIndex({ sourceUrl: 1 }),
+    database.collection("scraped-data").createIndex({ "search.countries": 1, "search.categories": 1 }),
+    database.collection("scraped-data").createIndex({ "search.otcCapable": 1, "search.moqBands": 1 }),
+  ]).then(() => undefined).catch((error: unknown) => {
+    indexPromises.delete(database);
+    throw error;
+  });
+  indexPromises.set(database, pending);
+  return pending;
+}

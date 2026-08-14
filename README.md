@@ -214,6 +214,9 @@ Returns all stored matching result sets belonging to the authenticated user,
 newest first. The server always derives the user ID from the JWT; the endpoint
 does not accept a username or user ID query parameter.
 
+Results are cursor-paginated. Pass `limit` from `1` to `100` (default `50`) and
+send the returned `page.nextCursor` as `before` to request the next page.
+
 ```bash
 curl http://localhost:8080/matching \
   -H "Authorization: Bearer YOUR_TOKEN"
@@ -255,7 +258,8 @@ Successful response:
 Returns all requirements belonging to the authenticated user, newest first.
 This includes matching status, match count, product details, specifications, and
 matching criteria, allowing clients to display completed requirements that have
-no manufacturer matches.
+no manufacturer matches. It uses the same `limit` and `before` pagination as
+`GET /matching`.
 
 ```bash
 curl http://localhost:8080/requirements \
