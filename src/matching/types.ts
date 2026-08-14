@@ -1,0 +1,67 @@
+import type { ObjectId } from "mongodb";
+
+export interface MatchingCriteria {
+  geography?: string[];
+  categories?: string[];
+  otcRequired?: boolean;
+  moqBands?: string[];
+  certifications?: string[];
+  formats?: string[];
+  requiredAnnualCapacity?: number;
+}
+
+export interface MatchableRequirement {
+  productName: string;
+  quantity: number;
+  matchingCriteria?: MatchingCriteria;
+}
+
+export type MatchMode = "overlap" | "required-boolean";
+
+export interface HardFilterConfig {
+  key: string;
+  label: string;
+  mode: MatchMode;
+  requirementPath: string;
+  manufacturerPaths: string[];
+}
+
+export type ScoreMode = "overlap" | "capacity-fit";
+
+export interface SoftScoreConfig {
+  key: string;
+  label: string;
+  mode: ScoreMode;
+  weight: number;
+  requirementPath: string;
+  manufacturerPaths: string[];
+}
+
+export interface MatchingConfig {
+  candidateLimit: number;
+  resultLimit: number;
+  aliases: Record<string, string>;
+  hardFilters: HardFilterConfig[];
+  softScores: SoftScoreConfig[];
+}
+
+export interface ManufacturerDocument extends Record<string, unknown> {
+  _id: ObjectId;
+  company_name?: unknown;
+  website?: unknown;
+}
+
+export interface ManufacturerMatch {
+  manufacturerId: string;
+  companyName: string;
+  website?: string;
+  percentage: number;
+  reasons: string[];
+  matchedFields: string[];
+}
+
+export interface MatchingResult {
+  matches: ManufacturerMatch[];
+  evaluatedCount: number;
+  hardFilterPassedCount: number;
+}

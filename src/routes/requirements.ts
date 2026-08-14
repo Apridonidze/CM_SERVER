@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
+import { findMatchingManufacturers } from "../matching/matcher.js";
+import type { MatchingCriteria } from "../matching/types.js";
+import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
 
 const requirementsRouter = Router();
@@ -23,6 +26,7 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     targetPrice,
     currency,
     requiredBy,
+    matchingCriteria: rawMatchingCriteria,
   } = req.body ?? {};
 
   if (typeof productName !== "string" || productName.trim() === "") {
@@ -88,6 +92,20 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     requiredByDate = new Date(requiredBy);
   }
 
+  let matchingCriteria: MatchingCriteria | undefined;
+  try {
+    matchingCriteria = parseMatchingCriteria(rawMatchingCriteria);
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: {
+        type: "INVALID_REQUEST",
+        message: error instanceof Error ? error.message : "Invalid matching criteria",
+      },
+    });
+    return;
+  }
+
   try {
     const now = new Date();
     const requirement = {
@@ -100,17 +118,24 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
       ...(targetPrice === undefined ? {} : { targetPrice }),
       ...(currency === undefined ? {} : { currency: currency.toUpperCase() }),
       ...(requiredByDate === undefined ? {} : { requiredBy: requiredByDate }),
+      ...(matchingCriteria === undefined ? {} : { matchingCriteria }),
       status: "open" as const,
       createdAt: now,
       updatedAt: now,
     };
 
     const database = await getDatabase();
+    const matching = await findMatchingManufacturers(database, {
+      productName: requirement.productName,
+      quantity: requirement.quantity,
+      ...(matchingCriteria === undefined ? {} : { matchingCriteria }),
+    });
     const result = await database.collection("requirements").insertOne(requirement);
 
     res.status(201).json({
       success: true,
       requirement: { id: result.insertedId.toHexString(), ...requirement },
+      matching,
     });
   } catch (error) {
     res.status(500).json({

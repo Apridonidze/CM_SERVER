@@ -79,6 +79,25 @@ Request fields:
 | `targetPrice` | No | non-negative number | Desired price |
 | `currency` | No | three-letter string | Currency code such as `USD` |
 | `requiredBy` | No | date string | Desired delivery date |
+| `matchingCriteria` | No | object | Hard-filter and soft-scoring preferences described below |
+
+`matchingCriteria` supports:
+
+| Field | Matching stage | Type | Compared with scraped-data fields |
+| --- | --- | --- | --- |
+| `geography` | Hard filter | string array | `hq_country`, `hq_state`, `region`, `metro_area`, `facility_locations` |
+| `categories` | Hard filter | string array | `categories`, `subcategories` |
+| `otcRequired` | Hard filter | boolean | `does_otc_drug_products`, `otc_monograph_capable` |
+| `moqBands` | Hard filter | string array | `moq_band` |
+| `certifications` | Soft score (40%) | string array | `certifications` |
+| `formats` | Soft score (35%) | string array | `formats` |
+| `requiredAnnualCapacity` | Soft score (25%) | positive number | `annual_units_capacity` |
+
+Hard filters remove manufacturers that do not meet a supplied criterion. Soft
+criteria score the remaining manufacturers by weighted overlap or capacity fit.
+Field mappings, aliases, weights, and result limits are centralized in
+`src/matching/config.ts`; request and result contracts are in
+`src/matching/types.ts`.
 
 ```bash
 curl -X POST http://localhost:8080/requirements \
@@ -92,7 +111,16 @@ curl -X POST http://localhost:8080/requirements \
     "specifications": { "size": "M8", "grade": "A4-80" },
     "targetPrice": 0.25,
     "currency": "USD",
-    "requiredBy": "2026-10-01"
+    "requiredBy": "2026-10-01",
+    "matchingCriteria": {
+      "geography": ["United States"],
+      "categories": ["Skincare"],
+      "otcRequired": true,
+      "moqBands": ["1,000-4,999"],
+      "certifications": ["ISO 22716", "cGMP"],
+      "formats": ["Cream", "Lotion"],
+      "requiredAnnualCapacity": 500000
+    }
   }'
 ```
 
@@ -109,6 +137,25 @@ Successful requests return HTTP `201` with the inserted requirement:
     "status": "open",
     "createdAt": "2026-08-14T00:00:00.000Z",
     "updatedAt": "2026-08-14T00:00:00.000Z"
+  },
+  "matching": {
+    "matches": [
+      {
+        "manufacturerId": "MONGODB_MANUFACTURER_ID",
+        "companyName": "Example Manufacturer",
+        "website": "https://manufacturer.example",
+        "percentage": 83,
+        "reasons": [
+          "Matched geography: united states",
+          "Matched category: skincare",
+          "Has required OTC capability",
+          "Matched 1/2 requested certifications: iso 22716"
+        ],
+        "matchedFields": ["geography", "categories", "otc", "moq", "certifications", "formats"]
+      }
+    ],
+    "evaluatedCount": 50,
+    "hardFilterPassedCount": 8
   }
 }
 ```
