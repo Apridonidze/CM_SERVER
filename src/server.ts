@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
+import authRouter from "./routes/auth.js";
 import scrapedDataRouter from "./routes/scraped-data.js";
 import uploaderRouter from "./routes/url.js";
 import { closeBrowserRenderer, closeHttpClient } from "./scraper/scraper.js";
@@ -24,6 +25,7 @@ app.get("/", (req, res) => {
 
 app.use("/url", uploaderRouter);
 app.use("/scraped-data", scrapedDataRouter);
+app.use("/auth", authRouter);
 
 const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
