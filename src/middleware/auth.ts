@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
+import { ObjectId } from "mongodb";
 
 interface UserTokenPayload extends JwtPayload {
   username: string;
@@ -36,6 +37,7 @@ export function validateJwt(req: Request, res: Response, next: NextFunction): vo
     if (
       typeof payload === "string" ||
       typeof payload.sub !== "string" ||
+      !ObjectId.isValid(payload.sub) ||
       typeof payload.username !== "string"
     ) {
       throw new jwt.JsonWebTokenError("Invalid token payload");

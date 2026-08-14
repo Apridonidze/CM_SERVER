@@ -1,0 +1,126 @@
+import { Router } from "express";
+import { ObjectId } from "mongodb";
+import { getDatabase } from "../config/mongodb.js";
+import validateJwt from "../middleware/auth.js";
+
+const requirementsRouter = Router();
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.trim() !== "");
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+requirementsRouter.post("/", validateJwt, async (req, res) => {
+  const {
+    productName,
+    quantity,
+    unit,
+    description,
+    specifications,
+    targetPrice,
+    currency,
+    requiredBy,
+  } = req.body ?? {};
+
+  if (typeof productName !== "string" || productName.trim() === "") {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Body field "productName" is required' },
+    });
+    return;
+  }
+
+  if (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Body field "quantity" must be a positive number' },
+    });
+    return;
+  }
+
+  if (!isOptionalString(unit) || !isOptionalString(description)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Fields "unit" and "description" must be non-empty strings' },
+    });
+    return;
+  }
+
+  if (specifications !== undefined && !isPlainObject(specifications)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "specifications" must be an object' },
+    });
+    return;
+  }
+
+  if (
+    targetPrice !== undefined &&
+    (typeof targetPrice !== "number" || !Number.isFinite(targetPrice) || targetPrice < 0)
+  ) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "targetPrice" must be a non-negative number' },
+    });
+    return;
+  }
+
+  if (currency !== undefined && (typeof currency !== "string" || !/^[A-Za-z]{3}$/.test(currency))) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "currency" must be a three-letter currency code' },
+    });
+    return;
+  }
+
+  let requiredByDate: Date | undefined;
+  if (requiredBy !== undefined) {
+    if (typeof requiredBy !== "string" || Number.isNaN(Date.parse(requiredBy))) {
+      res.status(400).json({
+        success: false,
+        error: { type: "INVALID_REQUEST", message: 'Field "requiredBy" must be a valid date string' },
+      });
+      return;
+    }
+    requiredByDate = new Date(requiredBy);
+  }
+
+  try {
+    const now = new Date();
+    const requirement = {
+      userId: new ObjectId(req.user!.id),
+      productName: productName.trim(),
+      quantity,
+      ...(unit === undefined ? {} : { unit: unit.trim() }),
+      ...(description === undefined ? {} : { description: description.trim() }),
+      ...(specifications === undefined ? {} : { specifications }),
+      ...(targetPrice === undefined ? {} : { targetPrice }),
+      ...(currency === undefined ? {} : { currency: currency.toUpperCase() }),
+      ...(requiredByDate === undefined ? {} : { requiredBy: requiredByDate }),
+      status: "open" as const,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const database = await getDatabase();
+    const result = await database.collection("requirements").insertOne(requirement);
+
+    res.status(201).json({
+      success: true,
+      requirement: { id: result.insertedId.toHexString(), ...requirement },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        type: "DATABASE_ERROR",
+        message: error instanceof Error ? error.message : "Unable to save requirement",
+      },
+    });
+  }
+});
+
+export default requirementsRouter;
