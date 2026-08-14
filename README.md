@@ -129,6 +129,12 @@ Field mappings, aliases, weights, and result limits are centralized in
 `src/matching/config.ts`; request and result contracts are in
 `src/matching/types.ts`.
 
+Normalized manufacturers also contain a versioned `search` object used by
+indexed MongoDB hard-filter queries. Existing scraped documents are backfilled
+in small batches at startup, while newly scraped documents receive these fields
+before being stored. Node.js only performs detailed validation and soft scoring
+on the reduced candidate set.
+
 ```bash
 curl -X POST http://localhost:8080/requirements \
   -H "Authorization: Bearer YOUR_TOKEN" \

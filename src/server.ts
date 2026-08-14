@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import { getDatabase } from "./config/mongodb.js";
 import { ensureDatabaseIndexes } from "./database/indexes.js";
+import { backfillManufacturerSearchFields } from "./database/manufacturerSearchBackfill.js";
 import corsMiddleware from "./middleware/cors.js";
 import { startRequirementRematchScheduler } from "./matching/scheduler.js";
 import authRouter from "./routes/auth.js";
@@ -52,8 +53,12 @@ const stopScrapeWorkers = startScrapeWorkers();
 const stopMatchingWorkers = startMatchingWorkers();
 const stopRequirementRematchScheduler = startRequirementRematchScheduler();
 
-void getDatabase().then(ensureDatabaseIndexes).catch((error: unknown) => {
-    console.error("[database] Unable to ensure indexes", error);
+void getDatabase().then(async (database) => {
+    await ensureDatabaseIndexes(database);
+    const updated = await backfillManufacturerSearchFields(database);
+    if (updated > 0) console.log(`[database] Backfilled search fields for ${updated} manufacturer(s)`);
+}).catch((error: unknown) => {
+    console.error("[database] Initialization failed", error);
 });
 
 async function shutdown(): Promise<void> {

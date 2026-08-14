@@ -14,8 +14,10 @@ export function ensureDatabaseIndexes(database: Db): Promise<void> {
     database.collection("matching").createIndex({ requirementId: 1 }, { unique: true }),
     database.collection("urls").createIndex({ failed: 1, retryAt: 1, processing: 1, processingAt: 1 }),
     database.collection("scraped-data").createIndex({ sourceUrl: 1 }),
-    database.collection("scraped-data").createIndex({ "search.countries": 1, "search.categories": 1 }),
-    database.collection("scraped-data").createIndex({ "search.otcCapable": 1, "search.moqBands": 1 }),
+    database.collection("scraped-data").createIndex({ "search.geography": 1 }),
+    database.collection("scraped-data").createIndex({ "search.categories": 1 }),
+    database.collection("scraped-data").createIndex({ "search.moqBands": 1 }),
+    database.collection("scraped-data").createIndex({ "search.otcCapable": 1 }),
   ]).then(() => undefined).catch((error: unknown) => {
     indexPromises.delete(database);
     throw error;

@@ -11,6 +11,7 @@ import {
 import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
 import { applyFacilityEvidence, extractFacilityEvidence } from "../normalization/facilityEvidence.js";
 import { rematchOpenRequirements } from "../matching/rematch.js";
+import { buildManufacturerSearchFields, MANUFACTURER_SEARCH_VERSION } from "../matching/searchFields.js";
 import { normalizeData } from "../normalization/normalizeData.js";
 import { getTaxonomyDictionary } from "../normalization/taxonomyDictionary.js";
 import { scrapeSite } from "../scraper/scraper.js";
@@ -248,6 +249,10 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       sourceUrl,
       scrapedAt: new Date(),
     };
+    Object.assign(document, {
+      search: buildManufacturerSearchFields(document as unknown as import("../matching/types.js").ManufacturerDocument),
+      searchVersion: MANUFACTURER_SEARCH_VERSION,
+    });
 
     if (storedData) {
       await database.collection<Record<string, unknown>>("scraped-data").replaceOne(

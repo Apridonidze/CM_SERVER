@@ -1,0 +1,79 @@
+import matchingConfig from "./config.js";
+import type { ManufacturerDocument, MatchingCriteria } from "./types.js";
+
+export const MANUFACTURER_SEARCH_VERSION = 1;
+
+function valueAtPath(source: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((value, key) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+    return (value as Record<string, unknown>)[key];
+  }, source);
+}
+
+function flatten(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value.flatMap(flatten);
+  if (typeof value === "object" && value !== null) return Object.values(value).flatMap(flatten);
+  return value === undefined || value === null || value === "" ? [] : [value];
+}
+
+export function normalizeMatchingValue(value: unknown): string {
+  const normalized = String(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return matchingConfig.aliases[normalized] ?? normalized;
+}
+
+function normalizedValues(source: unknown, paths: string[]): string[] {
+  return [...new Set(paths.flatMap((path) => flatten(valueAtPath(source, path)))
+    .map(normalizeMatchingValue).filter(Boolean))];
+}
+
+function isTruthy(value: unknown): boolean {
+  if (value === true) return true;
+  return ["true", "yes", "available", "capable"].includes(normalizeMatchingValue(value));
+}
+
+export interface ManufacturerSearchFields {
+  geography: string[];
+  categories: string[];
+  moqBands: string[];
+  certifications: string[];
+  formats: string[];
+  otcCapable: boolean;
+}
+
+export function buildManufacturerSearchFields(manufacturer: ManufacturerDocument): ManufacturerSearchFields {
+  const hardPaths = (key: string) => matchingConfig.hardFilters.find((filter) => filter.key === key)?.manufacturerPaths ?? [];
+  const softPaths = (key: string) => matchingConfig.softScores.find((factor) => factor.key === key)?.manufacturerPaths ?? [];
+  const otcPaths = hardPaths("otc");
+
+  return {
+    geography: normalizedValues(manufacturer, hardPaths("geography")),
+    categories: normalizedValues(manufacturer, hardPaths("categories")),
+    moqBands: normalizedValues(manufacturer, hardPaths("moq")),
+    certifications: normalizedValues(manufacturer, softPaths("certifications")),
+    formats: normalizedValues(manufacturer, softPaths("formats")),
+    otcCapable: otcPaths.some((path) => flatten(valueAtPath(manufacturer, path)).some(isTruthy)),
+  };
+}
+
+export function normalizedRequirementValues(values: string[] | undefined): string[] {
+  return [...new Set((values ?? []).map(normalizeMatchingValue).filter(Boolean))];
+}
+
+export function manufacturerHardFilterQuery(criteria: MatchingCriteria | undefined): Record<string, unknown> {
+  if (!criteria) return {};
+  const clauses: Record<string, unknown>[] = [];
+  const addOverlap = (field: string, required: string[] | undefined) => {
+    const normalized = normalizedRequirementValues(required);
+    if (normalized.length > 0) clauses.push({
+      $or: [{ [`search.${field}`]: { $in: normalized } }, { searchVersion: { $ne: MANUFACTURER_SEARCH_VERSION } }],
+    });
+  };
+
+  addOverlap("geography", criteria.geography);
+  addOverlap("categories", criteria.categories);
+  addOverlap("moqBands", criteria.moqBands);
+  if (criteria.otcRequired) clauses.push({
+    $or: [{ "search.otcCapable": true }, { searchVersion: { $ne: MANUFACTURER_SEARCH_VERSION } }],
+  });
+  return clauses.length === 0 ? {} : { $and: clauses };
+}

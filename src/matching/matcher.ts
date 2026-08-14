@@ -8,6 +8,7 @@ import type {
   MatchingResult,
   SoftScoreConfig,
 } from "./types.js";
+import { manufacturerHardFilterQuery } from "./searchFields.js";
 
 function valueAtPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
@@ -144,7 +145,9 @@ export async function findMatchingManufacturers(
   requirement: MatchableRequirement,
 ): Promise<MatchingResult> {
   const manufacturers = await database.collection<ManufacturerDocument>("scraped-data")
-    .find({}).limit(matchingConfig.candidateLimit).toArray();
+    .find(manufacturerHardFilterQuery(requirement.matchingCriteria))
+    .limit(matchingConfig.candidateLimit)
+    .toArray();
   const passed = manufacturers.flatMap((manufacturer) => {
     const match = matchManufacturer(requirement, manufacturer);
     return match ? [match] : [];

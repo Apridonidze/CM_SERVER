@@ -49,6 +49,8 @@ export interface ManufacturerDocument extends Record<string, unknown> {
   _id: ObjectId;
   company_name?: unknown;
   website?: unknown;
+  search?: import("./searchFields.js").ManufacturerSearchFields;
+  searchVersion?: number;
 }
 
 export interface ManufacturerMatch {
