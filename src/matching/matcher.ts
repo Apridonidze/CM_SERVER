@@ -150,6 +150,7 @@ export async function findMatchingManufacturers(
     return match ? [match] : [];
   });
   const matches = passed
+    .filter((match) => match.percentage > 0)
     .sort((left, right) => right.percentage - left.percentage || left.companyName.localeCompare(right.companyName))
     .slice(0, matchingConfig.resultLimit);
 
