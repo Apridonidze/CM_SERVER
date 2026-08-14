@@ -1,0 +1,236 @@
+function storedUser() {
+  try {
+    return JSON.parse(localStorage.getItem("sourcematch_user") || "null");
+  } catch {
+    localStorage.removeItem("sourcematch_user");
+    return null;
+  }
+}
+
+const state = {
+  token: localStorage.getItem("sourcematch_token") || "",
+  user: storedUser(),
+};
+
+const views = {
+  login: document.querySelector("#login-view"),
+  requirements: document.querySelector("#requirements-view"),
+  matches: document.querySelector("#matches-view"),
+};
+const nav = document.querySelector("#main-nav");
+const userMenu = document.querySelector("#user-menu");
+const usernameLabel = document.querySelector("#username-label");
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
+  })[character]);
+}
+
+function safeWebsite(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function setSession(token, user) {
+  state.token = token;
+  state.user = user;
+  localStorage.setItem("sourcematch_token", token);
+  localStorage.setItem("sourcematch_user", JSON.stringify(user));
+  updateSessionUi();
+}
+
+function clearSession() {
+  state.token = "";
+  state.user = null;
+  localStorage.removeItem("sourcematch_token");
+  localStorage.removeItem("sourcematch_user");
+  updateSessionUi();
+}
+
+function updateSessionUi() {
+  nav.hidden = !state.token;
+  userMenu.hidden = !state.token;
+  usernameLabel.textContent = state.user?.username || "";
+}
+
+function showView(name) {
+  const requested = state.token ? name : "login";
+  Object.entries(views).forEach(([key, element]) => { element.hidden = key !== requested; });
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === requested);
+  });
+  if (requested === "matches") loadMatches();
+  window.location.hash = requested === "login" ? "" : requested;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function api(path, options = {}) {
+  const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const response = await fetch(path, { ...options, headers });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    clearSession();
+    showView("login");
+    throw new Error("Your session expired. Please sign in again.");
+  }
+  if (!response.ok) throw new Error(data.error?.message || `Request failed (${response.status})`);
+  return data;
+}
+
+function commaList(value) {
+  const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+  return items.length ? items : undefined;
+}
+
+function optionalNumber(value) {
+  return value === "" ? undefined : Number(value);
+}
+
+document.querySelector("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type=submit]");
+  const message = document.querySelector("#login-message");
+  message.textContent = "";
+  button.disabled = true;
+  button.textContent = "Signing in…";
+  try {
+    const data = await api("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: new FormData(form).get("username") }),
+    });
+    setSession(data.token, data.user);
+    form.reset();
+    showView("requirements");
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Continue";
+  }
+});
+
+document.querySelector("#requirement-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
+  const button = form.querySelector("button[type=submit]");
+  const message = document.querySelector("#requirement-message");
+  message.classList.remove("success");
+  message.textContent = "";
+
+  let specifications;
+  try {
+    specifications = values.specifications ? JSON.parse(values.specifications) : undefined;
+    if (specifications !== undefined && (typeof specifications !== "object" || specifications === null || Array.isArray(specifications))) {
+      throw new Error("Specifications must be a JSON object.");
+    }
+  } catch (error) {
+    message.textContent = error.message === "Specifications must be a JSON object."
+      ? error.message : "Specifications contains invalid JSON.";
+    return;
+  }
+
+  const matchingCriteria = {
+    geography: commaList(values.geography),
+    categories: commaList(values.categories),
+    ...(form.elements.otcRequired.checked ? { otcRequired: true } : {}),
+    moqBands: commaList(values.moqBands),
+    certifications: commaList(values.certifications),
+    formats: commaList(values.formats),
+    requiredAnnualCapacity: optionalNumber(values.requiredAnnualCapacity),
+  };
+  Object.keys(matchingCriteria).forEach((key) => matchingCriteria[key] === undefined && delete matchingCriteria[key]);
+
+  const payload = {
+    productName: values.productName,
+    quantity: Number(values.quantity),
+    ...(values.unit ? { unit: values.unit } : {}),
+    ...(values.description ? { description: values.description } : {}),
+    ...(specifications ? { specifications } : {}),
+    ...(values.targetPrice ? { targetPrice: Number(values.targetPrice) } : {}),
+    ...(values.currency ? { currency: values.currency } : {}),
+    ...(values.requiredBy ? { requiredBy: values.requiredBy } : {}),
+    ...(Object.keys(matchingCriteria).length ? { matchingCriteria } : {}),
+  };
+
+  button.disabled = true;
+  button.textContent = "Matching…";
+  try {
+    const data = await api("/requirements", { method: "POST", body: JSON.stringify(payload) });
+    const count = data.matching?.matches?.length || 0;
+    message.classList.add("success");
+    message.textContent = count ? `Requirement saved with ${count} match${count === 1 ? "" : "es"}.` : "Requirement saved, but no manufacturers matched.";
+    form.reset();
+    if (count) showView("matches");
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Find manufacturers";
+  }
+});
+
+function renderMatches(records) {
+  const list = document.querySelector("#matches-list");
+  const status = document.querySelector("#matches-status");
+  list.innerHTML = "";
+  if (!records.length) {
+    status.hidden = false;
+    status.textContent = "No saved matches yet. Submit a requirement to build your first shortlist.";
+    return;
+  }
+  status.hidden = true;
+  list.innerHTML = records.map((record) => {
+    const created = new Date(record.createdAt).toLocaleString();
+    const manufacturers = record.matches.map((match, index) => {
+      const website = safeWebsite(match.website);
+      return `
+      <article class="manufacturer">
+        <div class="score">${escapeHtml(match.percentage)}%</div>
+        <div>
+          <h3>${escapeHtml(match.companyName)}</h3>
+          ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
+          <ul class="reasons">${match.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+        </div>
+        <span class="rank">#${index + 1}</span>
+      </article>`;
+    }).join("");
+    return `<section class="match-group">
+      <header class="match-group-header">
+        <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated</p></div>
+        <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
+      </header>
+      <div class="manufacturer-list">${manufacturers}</div>
+    </section>`;
+  }).join("");
+}
+
+async function loadMatches() {
+  const status = document.querySelector("#matches-status");
+  status.hidden = false;
+  status.textContent = "Loading matches…";
+  try {
+    const data = await api("/matching");
+    renderMatches(data.matching || []);
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+document.querySelector("#refresh-matches").addEventListener("click", loadMatches);
+document.querySelector("#logout-button").addEventListener("click", () => { clearSession(); showView("login"); });
+window.addEventListener("hashchange", () => {
+  const target = window.location.hash.slice(1);
+  if (target in views && target !== "login") showView(target);
+});
+
+updateSessionUi();
+showView(state.token ? (window.location.hash.slice(1) || "requirements") : "login");

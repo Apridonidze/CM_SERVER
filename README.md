@@ -13,6 +13,26 @@ The server runs at:
 http://localhost:8080
 ```
 
+The browser UI is available at:
+
+```text
+http://localhost:8080/app/
+```
+
+It includes username login, requirement submission with matching criteria, and
+an authenticated view of the user's saved manufacturer matches.
+
+The UI is optional and isolated under `public/`. Disable it while keeping every
+API available by setting:
+
+```bash
+SERVE_UI=false npm run dev
+```
+
+To remove the UI permanently later, delete `public/`, remove the marked optional
+UI block from `src/server.ts`, and remove `COPY public ./public` from the
+`Dockerfile`.
+
 Set a JWT signing secret before starting the server:
 
 ```bash

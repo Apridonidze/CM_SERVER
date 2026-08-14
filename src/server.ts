@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import { resolve } from "node:path";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
 import authRouter from "./routes/auth.js";
@@ -13,6 +14,11 @@ import { startScrapeWorkers } from "./workers/scrape.worker.js";
 const app = express();
 app.use(corsMiddleware);
 app.use(express.json());
+
+// Optional, self-contained testing UI. The API works independently of this block.
+if (process.env.SERVE_UI !== "false") {
+    app.use("/app", express.static(resolve(process.cwd(), "public")));
+}
 
 
 

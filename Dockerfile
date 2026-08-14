@@ -22,6 +22,7 @@ RUN npx playwright install --with-deps chromium && chmod -R a+rX /ms-playwright
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/dictionaries ./dist/dictionaries
 COPY --from=build /app/src/prompts ./dist/prompts
+COPY public ./public
 
 USER node
 EXPOSE 8080
