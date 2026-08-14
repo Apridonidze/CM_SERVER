@@ -5,8 +5,12 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:api": "tsx watch src/api.ts",
+    "dev:workers": "tsx watch src/worker.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "start:api": "node dist/api.js",
+    "start:workers": "node dist/worker.js"
   },
   "keywords": [],
   "author": "",

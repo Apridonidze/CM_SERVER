@@ -7,6 +7,14 @@ npm install
 npm run dev
 ```
 
+`npm run dev` and `npm start` keep the combined API-and-worker process for local
+testing. In production, run and scale them independently with `npm run
+start:api` and `npm run start:workers` after building. The API exposes `GET
+/health/live` for liveness and `GET /health/ready` for MongoDB/Redis readiness.
+Redis authentication, TLS, database number, and connection timeout are
+configurable through the `REDIS_*` variables in `.env.example`; JSON request
+bodies are limited to `256kb` by default through `JSON_BODY_LIMIT`.
+
 The server runs at:
 
 ```text
@@ -29,8 +37,8 @@ API available by setting:
 SERVE_UI=false npm run dev
 ```
 
-To remove the UI permanently later, delete `public/`, remove the marked optional
-UI block from `src/server.ts`, and remove `COPY public ./public` from the
+To remove the UI permanently later, delete `public/`, remove the optional UI
+block from `src/app.ts`, and remove `COPY public ./public` from the
 `Dockerfile`.
 
 Use `http://localhost:8080/app/` when running locally. If the UI is opened from
