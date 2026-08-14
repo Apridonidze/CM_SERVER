@@ -30,7 +30,8 @@ export async function saveMatchingResult(
   matching: MatchingResult,
 ): Promise<ObjectId | undefined> {
   await ensureIndexes(database);
-  if (matching.matches.length === 0) {
+  const positiveMatches = matching.matches.filter((match) => match.percentage > 0);
+  if (positiveMatches.length === 0) {
     await collection(database).deleteMany({ requirementId });
     return undefined;
   }
@@ -45,7 +46,7 @@ export async function saveMatchingResult(
         productName: requirement.productName,
         quantity: requirement.quantity,
         ...(requirement.matchingCriteria === undefined ? {} : { matchingCriteria: requirement.matchingCriteria }),
-        matches: matching.matches,
+        matches: positiveMatches,
         evaluatedCount: matching.evaluatedCount,
         hardFilterPassedCount: matching.hardFilterPassedCount,
         updatedAt: now,

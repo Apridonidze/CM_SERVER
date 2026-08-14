@@ -122,7 +122,9 @@ Request fields:
 Hard filters remove manufacturers that do not meet a supplied criterion. Soft
 criteria score the remaining manufacturers by weighted overlap or capacity fit.
 Manufacturers whose final score is `0%` are excluded from matching results and
-are not included in the saved requirement match count.
+are not included in the saved requirement match count. Matching storage also
+enforces this rule and removes a requirement's `matching` document when it has
+no positive-score results.
 Field mappings, aliases, weights, and result limits are centralized in
 `src/matching/config.ts`; request and result contracts are in
 `src/matching/types.ts`.
