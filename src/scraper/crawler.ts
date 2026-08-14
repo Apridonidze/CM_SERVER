@@ -6,17 +6,22 @@ import { scrape, scrapeMany, validateUrl } from "./scraper.js";
 import { getSocialPlatform } from "./socialLinks.js";
 import { verifiedCompanyDomains } from "./domainFilter.js";
 
-import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLocation } from "./types.js";
+import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLink, type WebsiteLocation } from "./types.js";
 
 const DEFAULT_MAX_PAGES = 40;
 const DEFAULT_MAX_DEPTH = 2;
 const DEFAULT_MAX_SITEMAPS = 20;
+const SITEMAP_DISCOVERY_MULTIPLIER = 5;
+const FRONTIER_DISCOVERY_MULTIPLIER = 10;
 function isSocialLink(value: string): boolean {
   return getSocialPlatform(value) !== undefined;
 }
 
 const LOW_VALUE_PATH = /\/(?:blog|news|press|career|jobs?|privacy|terms|legal|cookies?|cart|checkout|account|login|search|tags?|authors?|feed)(?:\/|$)/i;
 const HIGH_VALUE_PATH = /\/(?:products?|capabilities|services|manufactur|facilit|locations?|about|company|quality|certif|industr|markets?|contact)(?:[^a-z]|$)/i;
+const CAPABILITY_PATH = /(?:manufactur|capabilit|formulat|products?|services?)/i;
+const CAPABILITY_LABEL = /\b(?:acne|anti[ -]?aging|bag[ -]?on[ -]?valve|bov|body care|cosmetics?|face care|hair care|men'?s grooming|minoxidil|otc|pain care|pet care|pharmaceuticals?|skin care|sun care|supplements?|manufactur|capabilit|formulat)\b/i;
+const GENERIC_NAVIGATION_LABEL = /^(?:book|contact|get started|learn more|read more|request (?:a )?quote|schedule (?:a )?(?:call|consultation)|speak with us)$/i;
 
 function pagePriority(value: string): number {
   try {
@@ -29,13 +34,45 @@ function pagePriority(value: string): number {
   }
 }
 
+function sameSiteOrigin(left: string, right: string): boolean {
+  try {
+    const leftUrl = new URL(left);
+    const rightUrl = new URL(right);
+    const hostname = (value: string) => value.toLowerCase().replace(/^www\./, "");
+    return leftUrl.protocol === rightUrl.protocol &&
+      leftUrl.port === rightUrl.port &&
+      hostname(leftUrl.hostname) === hostname(rightUrl.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function navigationPriority(link: WebsiteLink): number {
+  const base = pagePriority(link.url);
+  let capabilityPath = false;
+  try { capabilityPath = CAPABILITY_PATH.test(new URL(link.url).pathname); } catch { }
+  const capabilitySignal = capabilityPath || CAPABILITY_LABEL.test(link.label);
+  return base + (capabilitySignal ? 80 : 20);
+}
+
+function isCapabilityNavigationLink(link: WebsiteLink, origin: string): boolean {
+  if (GENERIC_NAVIGATION_LABEL.test(link.label.trim())) return false;
+  try {
+    const url = new URL(link.url);
+    return sameSiteOrigin(url.origin, origin) &&
+      (CAPABILITY_PATH.test(url.pathname) || CAPABILITY_LABEL.test(link.label));
+  } catch {
+    return false;
+  }
+}
+
 function normalizeUrl(input: string, origin: string): string | undefined {
 
   try {
 
     const url = new URL(input);
 
-    if (url.origin !== origin || !["http:", "https:"].includes(url.protocol)) return undefined;
+    if (!sameSiteOrigin(url.origin, origin) || !["http:", "https:"].includes(url.protocol)) return undefined;
 
     url.hash = "";
     return url.toString();
@@ -58,7 +95,7 @@ function httpOptions(options: ScrapeSiteOptions): HttpClientOptions {
 async function discoverFromSitemaps( sitemapUrls: readonly string[], origin: string, options: ScrapeSiteOptions,): Promise<{ pages: string[]; sitemaps: string[] }> {
 
   const maxFiles = options.maxSitemapFiles ?? DEFAULT_MAX_SITEMAPS;
-  const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
+  const maxPages = (options.maxPages ?? DEFAULT_MAX_PAGES) * SITEMAP_DISCOVERY_MULTIPLIER;
   const queue = [...sitemapUrls];
 
   const visited = new Set<string>();
@@ -116,16 +153,23 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
   const queued = new Set<string>();
   const visited = new Set<string>();
-  const frontier: Array<{ url: string; depth: number }> = [];
+  const maxDiscoveredPages = maxPages * FRONTIER_DISCOVERY_MULTIPLIER;
+  const frontier: Array<{ url: string; depth: number; priority: number }> = [];
 
-  const enqueue = (url: string, depth: number) => {
+  const enqueue = (url: string, depth: number, priority = pagePriority(url)) => {
     
     const normalized = normalizeUrl(url, start.origin);
     
-    if (!normalized || queued.has(normalized) || queued.size >= maxPages) return;
+    if (!normalized) return;
+    if (queued.has(normalized)) {
+      const pending = frontier.find((item) => item.url === normalized);
+      if (pending) pending.priority = Math.max(pending.priority, priority);
+      return;
+    }
+    if (queued.size >= maxDiscoveredPages) return;
     
     queued.add(normalized);
-    frontier.push({ url: normalized, depth });
+    frontier.push({ url: normalized, depth, priority });
 
   };
 
@@ -140,7 +184,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
 
   while (frontier.length && pages.length < maxPages) {
     
-    frontier.sort((a, b) => pagePriority(b.url) - pagePriority(a.url));
+    frontier.sort((a, b) => b.priority - a.priority);
     const batch = frontier.splice(0, Math.min(batchSize, maxPages - pages.length));
     const results = await scrapeMany(batch.map((item) => item.url), { ...options, browserFallback: false });
 
@@ -168,6 +212,9 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
       for (const link of result.data.links ?? []) {
         if (pagePriority(link) >= 0) enqueue(link, item.depth + 1);
       }
+      for (const link of result.data.navigationLinks ?? []) {
+        if (pagePriority(link.url) >= 0) enqueue(link.url, item.depth + 1, navigationPriority(link));
+      }
 
     });
   };
@@ -194,6 +241,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
   const companyName = successfulPages.map((page) => page.data.companyName).find(Boolean) ?? "";
   const locations: WebsiteLocation[] = [];
   const metadataValues: Record<string, string[]> = {};
+  const capabilityNavigationLinks: WebsiteLink[] = [];
 
   for (const page of successfulPages) {
 
@@ -207,6 +255,14 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
       const values = metadataValues[key] ??= [];
       if (value && !values.includes(value)) values.push(value);
     }
+
+    for (const link of page.data.navigationLinks ?? []) {
+      if (!isCapabilityNavigationLink(link, start.origin)) continue;
+      if (!capabilityNavigationLinks.some((existing) =>
+        existing.url === link.url && existing.label.toLowerCase() === link.label.toLowerCase())) {
+        capabilityNavigationLinks.push(link);
+      }
+    }
     
   }
 
@@ -214,12 +270,18 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
     Object.entries(metadataValues).map(([key, values]) => [key, values.join("\n\n")]),
   );
 
+  const navigationEvidence = capabilityNavigationLinks.length === 0 ? "" : [
+    "Manufacturing capability links found in site navigation:",
+    ...capabilityNavigationLinks.map((link) => `${link.label} (${link.url})`),
+  ].join("\n");
+  const combinedText = [text, navigationEvidence].filter(Boolean).join("\n\n");
+
   return {
     startUrl: start.toString(),
     data: {
       url: start.toString(), socialLinks, observedDomains, companyName,
       numberOfFacilities: locations.length,
-      locations, text, metadata,
+      locations, text: combinedText, metadata, navigationLinks: capabilityNavigationLinks,
     },
     discoveredUrls: queued.size,
     scrapedUrls: visited.size,

@@ -19,9 +19,15 @@ export interface ScrapedData {
   jsonLd: unknown[];
   metadata: Record<string, string>;
   links?: string[];
+  navigationLinks?: WebsiteLink[];
   companyName: string;
   numberOfFacilities: number;
   locations: WebsiteLocation[];
+}
+
+export interface WebsiteLink {
+  url: string;
+  label: string;
 }
 
 export interface WebsiteLocation {
@@ -110,6 +116,7 @@ export interface WebsiteData {
   locations: WebsiteLocation[];
   text: string;
   metadata: Record<string, string>;
+  navigationLinks?: WebsiteLink[];
 }
 
 export interface AggregatedSiteData {

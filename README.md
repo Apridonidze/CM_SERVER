@@ -251,6 +251,13 @@ Successful response:
 curl -X POST "http://localhost:8080/scrape-site?url=https%3A%2F%2Fexample.com"
 ```
 
+The crawler preserves first-party manufacturing, product, service, and
+capability links found in header dropdowns, navigation menus, and footers. These
+links receive priority over generic sitemap pages, are supplied to normalization
+as capability evidence, and are stored in `scraped-data` as
+`capabilityNavigationLinks`. Generic navigation actions such as Contact,
+Careers, Learn More, and Schedule a Call are excluded from capability evidence.
+
 ## Start with Docker
 
 Build the image:

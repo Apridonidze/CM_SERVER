@@ -242,6 +242,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
     const document = {
       ...canonicalData,
       socialLinks: socialProfiles,
+      capabilityNavigationLinks: scraped.data.navigationLinks ?? [],
       domainValidationVersion: 1,
       sourceUrl,
       scrapedAt: new Date(),

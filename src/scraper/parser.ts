@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import type { ScrapedData, WebsiteLocation } from "./types.js";
+import type { ScrapedData, WebsiteLink, WebsiteLocation } from "./types.js";
 
 const clean = (value: string): string => value.replace(/\s+/g, " ").trim();
 
@@ -134,6 +134,7 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
   const title = clean($("title").first().text());
   const productName = clean($("h1").first().text());
 
+  const navigationLinks: WebsiteLink[] = [];
   const links = [...new Set($("a[href]").map((_, anchor) => {
 
     const href = $(anchor).attr("href");
@@ -143,7 +144,16 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
 
       const resolved = new URL(href, url);
       resolved.hash = "";
-      return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.toString() : null;
+      if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+
+      const label = clean($(anchor).text() || $(anchor).attr("aria-label") || $(anchor).attr("title") || "");
+      const inNavigation = $(anchor).closest(
+        "nav, header, footer, [role='navigation'], [class*='nav'], [class*='menu'], [class*='dropdown']",
+      ).length > 0;
+      if (inNavigation && label && !navigationLinks.some((link) => link.url === resolved.toString() && link.label === label)) {
+        navigationLinks.push({ url: resolved.toString(), label });
+      }
+      return resolved.toString();
       
     } catch { return null; }
   }).get())];
@@ -155,7 +165,7 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     title, productName,
     description: metadata.description ?? metadata["og:description"] ?? "",
     text: visibleText,
-    fields, tables, jsonLd, metadata, links,
+    fields, tables, jsonLd, metadata, links, navigationLinks,
     companyName: companyNames[0] ?? metadata["og:site_name"] ?? metadata["application-name"] ?? "",
     numberOfFacilities: locations.length,
     locations,

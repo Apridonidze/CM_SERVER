@@ -115,6 +115,28 @@ verified current product catalog. Never infer `does_otc_drug_products`,
 experience, or a specific active ingredient solely from equipment. In particular, hot-pour
 capability may support deodorant sticks but does not prove antiperspirant/OTC drug authorization.
 
+# Navigation capability evidence
+
+The input may include a section labeled `Manufacturing capability links found in site navigation`.
+These are internal links extracted from first-party header, dropdown, and footer navigation whose
+labels or target paths indicate products, manufacturing, formulation, services, or capabilities.
+
+- Treat a specific item inside a Contract Manufacturing, Products, Services, or Capabilities menu
+  as positive evidence that the company offers that capability. Populate supported canonical
+  categories, subcategories, formats, processes, and service fields from its label and target URL.
+- Examples include Acne, Anti-Aging, Bag-on-Valve (BOV) Spray, Body Care, Cosmetics, Face Care,
+  Hair Care, Men's Grooming, Minoxidil, OTC, Pain Care, Pet Care, Pharmaceutical, Skin Care, Sun
+  Care, and Supplements. Normalize each through the supplied taxonomy rather than preserving an
+  unsupported spelling or inventing a new field.
+- A dedicated linked capability page is stronger evidence than an isolated generic word in body
+  copy. Evidence from the page itself remains stronger than its navigation label and should add
+  details such as formats, monographs, equipment, MOQ, certifications, or service model.
+- Do not treat generic links such as Home, About, Contact, Learn More, Schedule a Call, Careers,
+  Blogs, Privacy, or social links as manufacturing capability evidence.
+- Navigation evidence proves an offered capability but does not independently prove regulatory
+  registration, certification, production capacity, MOQ, customer relationships, or that every
+  possible product variation is currently manufactured.
+
 # Rules
 
 - Return only a valid JSON object. Do not use Markdown or add commentary.
