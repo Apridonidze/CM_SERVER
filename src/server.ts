@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import { getDatabase } from "./config/mongodb.js";
 import { ensureDatabaseIndexes } from "./database/indexes.js";
-import { backfillManufacturerSearchFields } from "./database/manufacturerSearchBackfill.js";
+import {
+    backfillManufacturerSearchFields,
+    backfillRequirementSearchFields,
+} from "./database/manufacturerSearchBackfill.js";
 import corsMiddleware from "./middleware/cors.js";
 import { startRequirementRematchScheduler } from "./matching/scheduler.js";
 import authRouter from "./routes/auth.js";
@@ -55,8 +58,16 @@ const stopRequirementRematchScheduler = startRequirementRematchScheduler();
 
 void getDatabase().then(async (database) => {
     await ensureDatabaseIndexes(database);
-    const updated = await backfillManufacturerSearchFields(database);
-    if (updated > 0) console.log(`[database] Backfilled search fields for ${updated} manufacturer(s)`);
+    const [manufacturersUpdated, requirementsUpdated] = await Promise.all([
+        backfillManufacturerSearchFields(database),
+        backfillRequirementSearchFields(database),
+    ]);
+    if (manufacturersUpdated > 0 || requirementsUpdated > 0) {
+        console.log(
+            `[database] Backfilled search fields for ${manufacturersUpdated} manufacturer(s) and ` +
+            `${requirementsUpdated} requirement(s)`,
+        );
+    }
 }).catch((error: unknown) => {
     console.error("[database] Initialization failed", error);
 });

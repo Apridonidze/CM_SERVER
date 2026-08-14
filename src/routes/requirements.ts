@@ -4,7 +4,8 @@ import { getDatabase } from "../config/mongodb.js";
 import type { MatchingCriteria } from "../matching/types.js";
 import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
-import { requirementMatchingQueue } from "../queues/matching.queue.js";
+import { enqueueRequirementMatching } from "../queues/matching.queue.js";
+import { buildRequirementSearchFields, REQUIREMENT_SEARCH_VERSION } from "../matching/searchFields.js";
 import { pageMetadata, parsePagination } from "./pagination.js";
 
 const requirementsRouter = Router();
@@ -147,6 +148,8 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
       ...(currency === undefined ? {} : { currency: currency.toUpperCase() }),
       ...(requiredByDate === undefined ? {} : { requiredBy: requiredByDate }),
       ...(matchingCriteria === undefined ? {} : { matchingCriteria }),
+      matchingSearch: buildRequirementSearchFields(matchingCriteria),
+      matchingSearchVersion: REQUIREMENT_SEARCH_VERSION,
       status: "open" as const,
       matchingStatus: "pending" as const,
       createdAt: now,
@@ -156,11 +159,7 @@ requirementsRouter.post("/", validateJwt, async (req, res) => {
     const database = await getDatabase();
     const result = await database.collection("requirements").insertOne(requirement);
     try {
-      await requirementMatchingQueue.add(
-        "match-requirement",
-        { requirementId: result.insertedId.toHexString() },
-        { jobId: result.insertedId.toHexString() },
-      );
+      await enqueueRequirementMatching(result.insertedId.toHexString());
     } catch (queueError) {
       // The periodic reconciliation scheduler will retry this saved requirement.
       await database.collection("requirements").updateOne(

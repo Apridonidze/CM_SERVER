@@ -2,6 +2,7 @@ import matchingConfig from "./config.js";
 import type { ManufacturerDocument, MatchingCriteria } from "./types.js";
 
 export const MANUFACTURER_SEARCH_VERSION = 1;
+export const REQUIREMENT_SEARCH_VERSION = 1;
 
 function valueAtPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
@@ -57,6 +58,22 @@ export function buildManufacturerSearchFields(manufacturer: ManufacturerDocument
 
 export function normalizedRequirementValues(values: string[] | undefined): string[] {
   return [...new Set((values ?? []).map(normalizeMatchingValue).filter(Boolean))];
+}
+
+export interface RequirementSearchFields {
+  geography: string[];
+  categories: string[];
+  moqBands: string[];
+  otcRequired: boolean;
+}
+
+export function buildRequirementSearchFields(criteria: MatchingCriteria | undefined): RequirementSearchFields {
+  return {
+    geography: normalizedRequirementValues(criteria?.geography),
+    categories: normalizedRequirementValues(criteria?.categories),
+    moqBands: normalizedRequirementValues(criteria?.moqBands),
+    otcRequired: criteria?.otcRequired === true,
+  };
 }
 
 export function manufacturerHardFilterQuery(criteria: MatchingCriteria | undefined): Record<string, unknown> {

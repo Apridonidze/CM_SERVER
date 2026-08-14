@@ -1,7 +1,7 @@
 import { getDatabase } from "../config/mongodb.js";
 import { rematchOpenRequirements } from "./rematch.js";
 
-const DEFAULT_INTERVAL_MS = 5 * 60_000;
+const DEFAULT_INTERVAL_MS = 15 * 60_000;
 
 function intervalMs(): number {
   const configured = Number(process.env.REQUIREMENT_REMATCH_INTERVAL_MS);

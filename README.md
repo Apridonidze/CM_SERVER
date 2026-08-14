@@ -194,16 +194,14 @@ username, the requirement ID, the requirement's product and matching criteria,
 the ranked matches, evaluation counts, and timestamps. Empty match sets are not
 stored.
 
-Open requirements are automatically reconciled whenever a manufacturer is
-inserted into or updated in `scraped-data`. This covers requirements submitted
-before any URLs or scraped manufacturers existed. Reconciliation recalculates
-rankings, upserts one `matching` document per requirement, removes a previously
-stored result if it no longer has matches, and updates `lastMatchedAt` and
-`matchCount` on the requirement. Concurrent scraper workers serialize these
-reconciliation runs within the server process; burst triggers are coalesced into
-the active pass plus one fresh pass. The server also reconciles once
-at startup and every five minutes as a fallback. Override the fallback interval
-(minimum 10 seconds) with `REQUIREMENT_REMATCH_INTERVAL_MS`.
+When a manufacturer is inserted or updated, its normalized hard-filter fields
+select only potentially affected open requirements. Their deterministic BullMQ
+jobs are deduplicated and recalculated in the background. This covers
+requirements submitted before scraped manufacturers existed without performing
+a full requirement-by-manufacturer rescan. A reconciliation pass at startup and
+every 15 minutes recovers pending, failed, or stale processing requirements;
+override its interval (minimum 10 seconds) with
+`REQUIREMENT_REMATCH_INTERVAL_MS`.
 
 Scraping uses a ten-minute BullMQ job lock and renews it at least once per
 minute. This prevents long crawls from losing job ownership. Override the lock

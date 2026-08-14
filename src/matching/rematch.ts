@@ -17,8 +17,16 @@ let activeReconciliation: Promise<RematchSummary> | undefined;
 let rerunRequested = false;
 
 async function performRematch(database: Db): Promise<RematchSummary> {
+  const staleProcessingBefore = new Date(Date.now() - 10 * 60_000);
   const requirements = await database.collection<OpenRequirementDocument>("requirements")
-    .find({ status: "open" })
+    .find({
+      status: "open",
+      $or: [
+        { matchingStatus: { $in: ["pending", "failed"] } },
+        { matchingStatus: { $exists: false } },
+        { matchingStatus: "processing", matchingStartedAt: { $lt: staleProcessingBefore } },
+      ],
+    })
     .limit(REMATCH_REQUIREMENT_LIMIT)
     .toArray();
 

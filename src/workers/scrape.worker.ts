@@ -10,8 +10,9 @@ import {
 } from "../normalization/completenessChecker.js";
 import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
 import { applyFacilityEvidence, extractFacilityEvidence } from "../normalization/facilityEvidence.js";
-import { rematchOpenRequirements } from "../matching/rematch.js";
+import { enqueueAffectedRequirements } from "../matching/targetedRematch.js";
 import { buildManufacturerSearchFields, MANUFACTURER_SEARCH_VERSION } from "../matching/searchFields.js";
+import type { ManufacturerDocument } from "../matching/types.js";
 import { normalizeData } from "../normalization/normalizeData.js";
 import { getTaxonomyDictionary } from "../normalization/taxonomyDictionary.js";
 import { scrapeSite } from "../scraper/scraper.js";
@@ -358,19 +359,18 @@ export function startScrapeWorkers(): () => Promise<void> {
     );
 
     worker.on("completed", (job) => {
-      // Reconciliation can be expensive and must not extend the BullMQ job's lock lifetime.
-      void getDatabase()
-        .then(rematchOpenRequirements)
-        .then((rematch) => {
-          console.log(
-            `[${workerName}] Post-scrape rematch for job ${job.id}: ` +
-            `${rematch.evaluatedRequirements} requirement(s) evaluated, ` +
-            `${rematch.requirementsWithMatches} have matches, ${rematch.failedRequirements} failed`,
-          );
-        })
-        .catch((error: unknown) => {
-          console.error(`[${workerName}] Post-scrape reconciliation failed for job ${job.id}`, error);
-        });
+      // Queue targeted matching only after BullMQ releases the scrape job lock.
+      void (async () => {
+        const database = await getDatabase();
+        const sourceUrl = normalizeSourceUrl(job.data.url);
+        const manufacturer = await database.collection<ManufacturerDocument>("scraped-data")
+          .findOne({ sourceUrl });
+        if (!manufacturer) return;
+        const queued = await enqueueAffectedRequirements(database, manufacturer);
+        console.log(`[${workerName}] Queued ${queued} affected requirement(s) for ${sourceUrl}`);
+      })().catch((error: unknown) => {
+        console.error(`[${workerName}] Targeted post-scrape matching failed for job ${job.id}`, error);
+      });
     });
 
     worker.on("error", (error) => {

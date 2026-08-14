@@ -10,7 +10,16 @@ export const requirementMatchingQueue = new Queue<RequirementMatchingJobData>("r
   defaultJobOptions: {
     attempts: 5,
     backoff: { type: "exponential", delay: 10_000 },
-    removeOnComplete: { count: 1_000 },
+    removeOnComplete: true,
     removeOnFail: { count: 1_000 },
   },
 });
+
+export async function enqueueRequirementMatching(requirementId: string): Promise<void> {
+  const existing = await requirementMatchingQueue.getJob(requirementId);
+  if (existing) {
+    const state = await existing.getState();
+    if (state === "completed" || state === "failed") await existing.remove();
+  }
+  await requirementMatchingQueue.add("match-requirement", { requirementId }, { jobId: requirementId });
+}
