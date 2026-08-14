@@ -12,6 +12,19 @@ const state = {
   user: storedUser(),
 };
 
+function apiBaseUrl() {
+  const configured = document.querySelector('meta[name="api-base-url"]')?.content.trim();
+  if (configured) return configured.replace(/\/$/, "");
+
+  const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (window.location.protocol === "file:" || (isLocalHost && window.location.port && window.location.port !== "8080")) {
+    return "http://localhost:8080";
+  }
+  return window.location.origin;
+}
+
+const API_BASE_URL = apiBaseUrl();
+
 const views = {
   login: document.querySelector("#login-view"),
   requirements: document.querySelector("#requirements-view"),
@@ -72,14 +85,18 @@ function showView(name) {
 async function api(path, options = {}) {
   const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
+  const requestUrl = `${API_BASE_URL}${path}`;
+  const response = await fetch(requestUrl, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
     clearSession();
     showView("login");
     throw new Error("Your session expired. Please sign in again.");
   }
-  if (!response.ok) throw new Error(data.error?.message || `Request failed (${response.status})`);
+  if (!response.ok) {
+    const method = options.method || "GET";
+    throw new Error(data.error?.message || `${method} ${requestUrl} failed (${response.status})`);
+  }
   return data;
 }
 

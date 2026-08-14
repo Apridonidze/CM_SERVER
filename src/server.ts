@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express from "express";
-import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
 import authRouter from "./routes/auth.js";
@@ -17,7 +17,8 @@ app.use(express.json());
 
 // Optional, self-contained testing UI. The API works independently of this block.
 if (process.env.SERVE_UI !== "false") {
-    app.use("/app", express.static(resolve(process.cwd(), "public")));
+    const publicDirectory = fileURLToPath(new URL("../public", import.meta.url));
+    app.use("/app", express.static(publicDirectory));
 }
 
 

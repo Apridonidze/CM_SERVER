@@ -33,6 +33,12 @@ To remove the UI permanently later, delete `public/`, remove the marked optional
 UI block from `src/server.ts`, and remove `COPY public ./public` from the
 `Dockerfile`.
 
+Use `http://localhost:8080/app/` when running locally. If the UI is opened from
+`file://` or a local static server on another port, it automatically sends API
+requests to `http://localhost:8080`. For a separately hosted UI in another
+environment, set the `api-base-url` meta tag in `public/index.html` to the
+backend origin and allow that UI origin through `CORS_ORIGINS`.
+
 Set a JWT signing secret before starting the server:
 
 ```bash
