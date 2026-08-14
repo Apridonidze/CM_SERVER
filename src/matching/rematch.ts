@@ -22,7 +22,8 @@ export interface RematchSummary {
 }
 
 const REMATCH_REQUIREMENT_LIMIT = 1_000;
-let reconciliationTail: Promise<void> = Promise.resolve();
+let activeReconciliation: Promise<RematchSummary> | undefined;
+let rerunRequested = false;
 
 async function performRematch(database: Db): Promise<RematchSummary> {
   const requirements = await database.collection<OpenRequirementDocument>("requirements")
@@ -78,9 +79,23 @@ async function performRematch(database: Db): Promise<RematchSummary> {
   };
 }
 
-/** Serializes reconciliation runs triggered by concurrent scraper workers. */
+/** Coalesces concurrent triggers while ensuring one fresh pass follows an active run. */
 export function rematchOpenRequirements(database: Db): Promise<RematchSummary> {
-  const run = reconciliationTail.then(() => performRematch(database));
-  reconciliationTail = run.then(() => undefined, () => undefined);
-  return run;
+  if (activeReconciliation) {
+    rerunRequested = true;
+    return activeReconciliation;
+  }
+
+  activeReconciliation = (async () => {
+    let summary: RematchSummary;
+    do {
+      rerunRequested = false;
+      summary = await performRematch(database);
+    } while (rerunRequested);
+    return summary;
+  })().finally(() => {
+    activeReconciliation = undefined;
+  });
+
+  return activeReconciliation;
 }

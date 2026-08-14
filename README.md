@@ -199,9 +199,16 @@ before any URLs or scraped manufacturers existed. Reconciliation recalculates
 rankings, upserts one `matching` document per requirement, removes a previously
 stored result if it no longer has matches, and updates `lastMatchedAt` and
 `matchCount` on the requirement. Concurrent scraper workers serialize these
-reconciliation runs within the server process. The server also reconciles once
+reconciliation runs within the server process; burst triggers are coalesced into
+the active pass plus one fresh pass. The server also reconciles once
 at startup and every five minutes as a fallback. Override the fallback interval
 (minimum 10 seconds) with `REQUIREMENT_REMATCH_INTERVAL_MS`.
+
+Scraping uses a ten-minute BullMQ job lock and renews it at least once per
+minute. This prevents long crawls from losing job ownership. Override the lock
+duration (minimum 30 seconds) with `SCRAPE_JOB_LOCK_DURATION_MS`. Requirement
+reconciliation runs after BullMQ marks scraping complete, so matching cannot
+delay job completion or cause a missing-lock error.
 
 ### `GET /matching`
 

@@ -22,6 +22,7 @@ const POLL_INTERVAL_MS = 2_000;
 const CLAIM_TIMEOUT_MS = 30 * 60_000;
 const RATE_LIMIT_REQUEUE_MS = 30 * 60_000;
 const DEFAULT_WORKER_COUNT = 3;
+const DEFAULT_JOB_LOCK_DURATION_MS = 10 * 60_000;
 const SOCIAL_FALLBACK_FIELDS = new Set([
   "company_name", "year_founded", "about_blurb", "hq_city", "hq_state", "hq_country",
 ]);
@@ -257,17 +258,6 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       await database.collection<Record<string, unknown>>("scraped-data").insertOne(document);
     }
 
-    try {
-      const rematch = await rematchOpenRequirements(database);
-      console.log(
-        `[${workerName}] Rematched ${rematch.evaluatedRequirements} open requirement(s); ` +
-        `${rematch.requirementsWithMatches} have matches, ${rematch.failedRequirements} failed`,
-      );
-    } catch (error) {
-      // Scraped data is already durable; a reconciliation failure must not mark scraping as failed.
-      console.error(`[${workerName}] Unable to reconcile open requirements`, error);
-    }
-
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
     const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
 
@@ -310,10 +300,16 @@ function workerCount(): number {
   return Number.isInteger(value) && value > 0 ? value : DEFAULT_WORKER_COUNT;
 }
 
+function jobLockDuration(): number {
+  const value = Number(process.env.SCRAPE_JOB_LOCK_DURATION_MS ?? DEFAULT_JOB_LOCK_DURATION_MS);
+  return Number.isFinite(value) && value >= 30_000 ? value : DEFAULT_JOB_LOCK_DURATION_MS;
+}
+
 export function startScrapeWorkers(): () => Promise<void> {
   let stopped = false;
   let waitingForWork = false;
   const count = workerCount();
+  const lockDuration = jobLockDuration();
   const workers = Array.from({ length: count }, (_, index) => {
     const workerName = `scrape-worker-${index + 1}`;
     const worker = new Worker<ScrapeJobData>(
@@ -325,8 +321,33 @@ export function startScrapeWorkers(): () => Promise<void> {
           workerName,
         );
       },
-      { connection: redisConnection, concurrency: 1 },
+      {
+        connection: redisConnection,
+        concurrency: 1,
+        lockDuration,
+        lockRenewTime: Math.min(60_000, Math.floor(lockDuration / 2)),
+      },
     );
+
+    worker.on("completed", (job) => {
+      // Reconciliation can be expensive and must not extend the BullMQ job's lock lifetime.
+      void getDatabase()
+        .then(rematchOpenRequirements)
+        .then((rematch) => {
+          console.log(
+            `[${workerName}] Post-scrape rematch for job ${job.id}: ` +
+            `${rematch.evaluatedRequirements} requirement(s) evaluated, ` +
+            `${rematch.requirementsWithMatches} have matches, ${rematch.failedRequirements} failed`,
+          );
+        })
+        .catch((error: unknown) => {
+          console.error(`[${workerName}] Post-scrape reconciliation failed for job ${job.id}`, error);
+        });
+    });
+
+    worker.on("lockRenewalFailed", (jobIds) => {
+      console.error(`[${workerName}] Unable to renew BullMQ lock for job(s): ${jobIds.join(", ")}`);
+    });
 
     worker.on("failed", (job, error) => {
       console.error(`[${workerName}] BullMQ job ${job?.id ?? "unknown"} failed: ${error.message}`);
