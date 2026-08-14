@@ -16,7 +16,8 @@ app.use(corsMiddleware);
 app.use(express.json());
 
 // Optional, self-contained testing UI. The API works independently of this block.
-if (process.env.SERVE_UI !== "false") {
+const servesUi = process.env.SERVE_UI !== "false";
+if (servesUi) {
     const publicDirectory = fileURLToPath(new URL("../public", import.meta.url));
     app.use("/app", express.static(publicDirectory));
 }
@@ -40,6 +41,7 @@ app.use("/matching", matchingRouter);
 
 const server = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    if (servesUi) console.log(`UI available on http://localhost:${PORT}/app/`);
 });
 
 const stopScrapeWorkers = startScrapeWorkers();
