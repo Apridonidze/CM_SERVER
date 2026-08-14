@@ -193,6 +193,16 @@ username, the requirement ID, the requirement's product and matching criteria,
 the ranked matches, evaluation counts, and timestamps. Empty match sets are not
 stored.
 
+Open requirements are automatically reconciled whenever a manufacturer is
+inserted into or updated in `scraped-data`. This covers requirements submitted
+before any URLs or scraped manufacturers existed. Reconciliation recalculates
+rankings, upserts one `matching` document per requirement, removes a previously
+stored result if it no longer has matches, and updates `lastMatchedAt` and
+`matchCount` on the requirement. Concurrent scraper workers serialize these
+reconciliation runs within the server process. The server also reconciles once
+at startup and every five minutes as a fallback. Override the fallback interval
+(minimum 10 seconds) with `REQUIREMENT_REMATCH_INTERVAL_MS`.
+
 ### `GET /matching`
 
 Returns all stored matching result sets belonging to the authenticated user,

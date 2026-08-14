@@ -3,6 +3,7 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 import { disconnectMongoDB } from "./config/mongodb.js";
 import corsMiddleware from "./middleware/cors.js";
+import { startRequirementRematchScheduler } from "./matching/scheduler.js";
 import authRouter from "./routes/auth.js";
 import matchingRouter from "./routes/matching.js";
 import requirementsRouter from "./routes/requirements.js";
@@ -45,9 +46,10 @@ const server = app.listen(PORT, () => {
 });
 
 const stopScrapeWorkers = startScrapeWorkers();
+const stopRequirementRematchScheduler = startRequirementRematchScheduler();
 
 async function shutdown(): Promise<void> {
-    await stopScrapeWorkers();
+    await Promise.all([stopScrapeWorkers(), stopRequirementRematchScheduler()]);
     await Promise.all([closeHttpClient(), closeBrowserRenderer()]);
     server.close();
     await disconnectMongoDB();

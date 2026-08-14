@@ -10,6 +10,7 @@ import {
 } from "../normalization/completenessChecker.js";
 import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
 import { applyFacilityEvidence, extractFacilityEvidence } from "../normalization/facilityEvidence.js";
+import { rematchOpenRequirements } from "../matching/rematch.js";
 import { normalizeData } from "../normalization/normalizeData.js";
 import { getTaxonomyDictionary } from "../normalization/taxonomyDictionary.js";
 import { scrapeSite } from "../scraper/scraper.js";
@@ -254,6 +255,18 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
     } else {
       await database.collection<Record<string, unknown>>("scraped-data").insertOne(document);
     }
+
+    try {
+      const rematch = await rematchOpenRequirements(database);
+      console.log(
+        `[${workerName}] Rematched ${rematch.evaluatedRequirements} open requirement(s); ` +
+        `${rematch.requirementsWithMatches} have matches, ${rematch.failedRequirements} failed`,
+      );
+    } catch (error) {
+      // Scraped data is already durable; a reconciliation failure must not mark scraping as failed.
+      console.error(`[${workerName}] Unable to reconcile open requirements`, error);
+    }
+
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
     const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
 
