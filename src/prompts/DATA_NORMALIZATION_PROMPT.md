@@ -61,11 +61,66 @@ In particular, `we manufacture 2,000+ products` describes portfolio breadth and 
 fields when the same evidence explicitly says batch, run, order minimum, MOQ, units per order, or
 another phrase authorized by that field's XLSX rules.
 
+# Equipment and process capability implications
+
+Explicit production equipment is evidence of the processes and formats that the equipment is
+designed to complete. Apply the following one-way implications in addition to the workbook's
+format-to-process inference rules. Merge inferred values with explicit values and never remove a
+more specific value already supported by the source.
+
+- An explicit hot-pour machine, hot-fill line, melt-and-pour line, molten filling line, heated
+  pouring line, melt tank connected to filling equipment, or stick-pour line means
+  `hot_pour_machines: true` and `hot_pour_capability: true`.
+- Explicit hot-pour production capability supports hot-poured formats. Merge the applicable
+  canonical values into `formats`: `deodorant`, `balm`, `lip_balm`, `lipstick`,
+  `styling_cream` (for pomade or hair wax), `lip_gloss`, `ointment`, `mascara`, and `pencil`. Do
+  not add non-canonical `stick`, `wax`, or `crayon` format values; express solid-stick production
+  through `stick_capability` and the applicable canonical finished-product formats instead. The
+  source does not need to name every one of these finished products when it clearly states that
+  the manufacturer operates general-purpose hot-pour equipment.
+- For general-purpose hot-pour equipment, also merge capability-level product classifications:
+  add `deodorant` to `categories` and `subcategories`; add `color_cosmetics` to `categories` with
+  applicable `lipstick` subcategory support; and add `haircare` to `categories` with `styling`
+  subcategory support. These are inferred manufacturing possibilities used for capability
+  matching, not claims that the company currently sells every corresponding finished product.
+- Infer `stick_capability: true` when the equipment or process explicitly supports stick pouring,
+  stick filling, twist-up filling, propel-repel packages, deodorant sticks, balm sticks, lipstick
+  bullets, crayons, or pencils. A generic hot-fill line without stick-related evidence does not by
+  itself prove stick-packaging capability.
+- Infer `anhydrous_capability: true` when hot-pour evidence also mentions waxes, oils, butters,
+  balms, molten solids, waterless formulas, or anhydrous vessels. Hot filling alone can also be
+  used for water-containing products, so do not infer anhydrous capability from the word "hot"
+  alone.
+- An aerosol filling line or aerosol can filler means `aerosol_filling_lines: true`,
+  `aerosol_can_filling: true`, and `aerosol_capability: true`; merge `aerosol` and `spray` into
+  `formats`. Bag-on-valve equipment additionally means `bag_on_valve_capability: true`.
+- A sachet, packet, unit-dose pouch, stick-pack, or pillow-pack filling line means
+  `sachet_packet_capability: true` and supports the canonical `sachet` format. Do not confuse a
+  stick pack with a solid cosmetic stick.
+- A powder press, tablet press used for cosmetics, pan press, or pressed-powder line means
+  `powder_capability_pressed: true` and supports `pressed_powder`. Loose-powder blending or filling
+  equipment means `powder_capability_loose: true` and supports `loose_powder` and `powder`.
+- A vacuum emulsifying mixer, emulsification vessel, or high-shear homogenizer used for personal
+  care formulation supports `emulsion_capability: true` and the `cream` and `lotion` formats.
+  Populate `vacuum_mixing_available` and `high_shear_homogenizer` only when the corresponding
+  equipment is explicitly stated.
+- Tube, jar, pump, dropper, roll-on, or airless filling equipment proves the corresponding
+  packaging capability field (`tube_filling`, `jar_filling`, `pump_assembly`,
+  `dropper_capability`, `roll_on_capability`, or `airless_packaging`). It does not by itself prove
+  an unrelated formulation, category, certification, or regulatory capability.
+
+These implications describe technical manufacturing capability, not regulatory permission or a
+verified current product catalog. Never infer `does_otc_drug_products`,
+`otc_monograph_capable`, FDA registration, cGMP compliance, another certification, named customer
+experience, or a specific active ingredient solely from equipment. In particular, hot-pour
+capability may support deodorant sticks but does not prove antiperspirant/OTC drug authorization.
+
 # Rules
 
 - Return only a valid JSON object. Do not use Markdown or add commentary.
 - Never create keys that are absent from `canonical_taxonomy`.
-- Do not invent or infer a value unless that field's `inference_rules` explicitly permits it.
+- Do not invent or infer a value unless that field's `inference_rules` or the explicit equipment
+  implication matrix above permits it.
 - A synonym helps identify a concept; it is not evidence by itself. The scraped input must
   contain supporting text or structured data.
 - When website evidence matches a canonical synonym or a `taxonomyMatches.synonymMatches`
