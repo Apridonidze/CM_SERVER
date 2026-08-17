@@ -105,8 +105,8 @@ async function api(path, options = {}) {
   return data;
 }
 
-function commaList(value) {
-  const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+function selectedList(formData, field) {
+  const items = formData.getAll(field).map((item) => String(item).trim()).filter(Boolean);
   return items.length ? items : undefined;
 }
 
@@ -157,19 +157,20 @@ document.querySelectorAll("[data-auth-view]").forEach((button) => button.addEven
 document.querySelector("#requirement-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const values = Object.fromEntries(new FormData(form));
+  const formData = new FormData(form);
+  const values = Object.fromEntries(formData);
   const button = form.querySelector("button[type=submit]");
   const message = document.querySelector("#requirement-message");
   message.classList.remove("success");
   message.textContent = "";
 
   const matchingCriteria = {
-    geography: commaList(values.geography),
-    categories: commaList(values.categories),
+    geography: selectedList(formData, "geography"),
+    categories: selectedList(formData, "categories"),
     ...(form.elements.otcRequired.checked ? { otcRequired: true } : {}),
-    moqBands: commaList(values.moqBands),
-    certifications: commaList(values.certifications),
-    formats: commaList(values.formats),
+    moqBands: selectedList(formData, "moqBands"),
+    certifications: selectedList(formData, "certifications"),
+    formats: selectedList(formData, "formats"),
     requiredAnnualCapacity: optionalNumber(values.requiredAnnualCapacity),
   };
   Object.keys(matchingCriteria).forEach((key) => matchingCriteria[key] === undefined && delete matchingCriteria[key]);
