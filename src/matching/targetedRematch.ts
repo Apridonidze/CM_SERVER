@@ -24,6 +24,9 @@ function affectedRequirementQuery(search: ManufacturerSearchFields): Record<stri
   const clauses = [
     optionalOverlap("geography", search.geography),
     optionalOverlap("categories", search.categories),
+    optionalOverlap("serviceModels", search.serviceModels),
+    optionalOverlap("processes", search.processes),
+    optionalOverlap("otcMonographs", search.otcMonographs),
     optionalOverlap("moqBands", search.moqBands),
   ];
   if (!search.otcCapable) clauses.push({

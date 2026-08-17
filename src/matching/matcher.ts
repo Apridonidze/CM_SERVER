@@ -68,6 +68,16 @@ function values(source: unknown, paths: string[]): string[] {
   return [...new Set(paths.flatMap((path) => flatten(valueAtPath(source, path))).map(normalize).filter(Boolean))];
 }
 
+function capabilityValues(source: unknown, paths: string[]): string[] {
+  return [...new Set(paths.flatMap((path) => {
+    const raw = valueAtPath(source, path);
+    const found = flatten(raw);
+    const pathLabel = path.split(".").at(-1)?.replace(/^offers_/, "").replace(/_capability$/, "") ?? path;
+    const labels = found.some(truthy) ? [normalize(pathLabel)] : [];
+    return [...labels, ...found.map(normalize).filter((value) => value && value !== "true")];
+  }))];
+}
+
 function overlap(required: string[], available: string[]): string[] {
   const availableSet = new Set(available);
   return required.filter((item) => availableSet.has(item));
@@ -84,7 +94,9 @@ function applyHardFilter(
   manufacturer: ManufacturerDocument,
 ): { applied: boolean; passed: boolean; reason?: string } {
   const rawRequired = valueAtPath(requirement, filter.requirementPath);
-  if (rawRequired === undefined || rawRequired === false || flatten(rawRequired).length === 0) {
+  if (rawRequired === undefined ||
+      (filter.mode !== "forbidden-boolean" && rawRequired === false) ||
+      (filter.mode !== "forbidden-boolean" && flatten(rawRequired).length === 0)) {
     return { applied: false, passed: true };
   }
 
@@ -93,8 +105,23 @@ function applyHardFilter(
     return { applied: true, passed, ...(passed ? { reason: `Has required ${filter.label}` } : {}) };
   }
 
+  if (filter.mode === "forbidden-boolean") {
+    if (rawRequired === true) return { applied: false, passed: true };
+    const forbidden = filter.manufacturerPaths.some((path) => flatten(valueAtPath(manufacturer, path)).some(truthy));
+    return { applied: true, passed: !forbidden, ...(!forbidden ? { reason: `Meets required ${filter.label}` } : {}) };
+  }
+
+  if (filter.mode === "minimum-number") {
+    const available = positiveNumbers(manufacturer, filter.manufacturerPaths);
+    const passed = available.some((value) => value >= Number(rawRequired));
+    return { applied: true, passed, ...(passed ? { reason: `Meets required ${filter.label}` } : {}) };
+  }
+
   const required = values(requirement, [filter.requirementPath]);
-  const matches = overlap(required, values(manufacturer, filter.manufacturerPaths));
+  const available = filter.mode === "capability-overlap"
+    ? capabilityValues(manufacturer, filter.manufacturerPaths)
+    : values(manufacturer, filter.manufacturerPaths);
+  const matches = overlap(required, available);
   return {
     applied: true,
     passed: matches.length > 0,
@@ -161,6 +188,19 @@ function scoreSoftFactor(
     const target = Number(rawRequired);
     const ratio = price <= target ? 1 : Math.max(0, target / price);
     return { applied: true, ratio, reason: `Published unit price ${price} versus target ${target}` };
+  }
+
+  if (factor.mode === "capability-overlap") {
+    const required = values(requirement, [factor.requirementPath]);
+    const matches = overlap(required, capabilityValues(manufacturer, factor.manufacturerPaths));
+    const ratio = required.length === 0 ? 0 : matches.length / required.length;
+    return {
+      applied: true,
+      ratio,
+      ...(matches.length > 0
+        ? { reason: `Matched ${matches.length}/${required.length} requested ${factor.label}: ${matches.join(", ")}` }
+        : {}),
+    };
   }
 
   if (factor.mode === "capacity-fit") {

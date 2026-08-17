@@ -87,3 +87,62 @@ test("missing price evidence is disclosed without penalizing the score", () => {
   assert.equal(withTarget.percentage, withoutTarget.percentage);
   assert.match(withTarget.reasons.join(" "), /Price fit unknown/);
 });
+
+test("structured service, process, OTC, and formula ownership requirements are hard filters", () => {
+  const requirement: MatchableRequirement = {
+    productName: "sunscreen lotion",
+    quantity: 2_000,
+    matchingCriteria: {
+      serviceModels: ["private label"],
+      processes: ["emulsion"],
+      otcMonographs: ["sunscreen"],
+      formulaIpOwnership: ["brand"],
+    },
+  };
+  const matching = manufacturer({
+    categories: ["suncare"], formats: ["lotion"], offers_private_label: true,
+    emulsion_capability: true, otc_monographs_handled: ["sunscreen"], formula_ip_ownership: "brand",
+  });
+  const wrongService = { ...matching, _id: new ObjectId(), offers_private_label: false };
+
+  assert.ok(matchManufacturer(requirement, matching));
+  assert.equal(matchManufacturer(requirement, wrongService), undefined);
+});
+
+test("testing, sustainability, specialty, channel, and retailer criteria affect soft score", () => {
+  const criteria = {
+    testingCapabilities: ["preservative efficacy testing"],
+    sustainability: ["pcr packaging options"],
+    specialties: ["natural organic experience"],
+    brandTiers: ["masstige"],
+    channels: ["dtc"],
+    retailerExperience: ["sephora"],
+  };
+  const result = matchManufacturer(
+    { productName: "face cream", quantity: 1_000, matchingCriteria: criteria },
+    manufacturer({
+      categories: ["skincare"], formats: ["cream"], preservative_efficacy_testing: true,
+      pcr_packaging_options: true, natural_organic_experience: true, brand_tier_lean: ["masstige"],
+      channels_served: ["dtc"], retailer_compliance_experience: ["sephora"],
+    }),
+  );
+
+  assert.ok(result);
+  for (const field of ["testingCapabilities", "sustainability", "specialties", "brandTiers", "channels", "retailerExperience"]) {
+    assert.ok(result.matchedFields.includes(field), `expected ${field} to match`);
+  }
+});
+
+test("facility and domestic-only requirements are enforced", () => {
+  const requirement: MatchableRequirement = {
+    productName: "body lotion", quantity: 1_000,
+    matchingCriteria: { minFacilityCount: 2, overseasFacilitiesAllowed: false },
+  };
+
+  assert.ok(matchManufacturer(requirement, manufacturer({
+    categories: ["body care"], formats: ["lotion"], facility_count: 2, has_overseas_facilities: false,
+  })));
+  assert.equal(matchManufacturer(requirement, manufacturer({
+    categories: ["body care"], formats: ["lotion"], facility_count: 2, has_overseas_facilities: true,
+  })), undefined);
+});
