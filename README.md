@@ -27,7 +27,7 @@ The browser UI is available at:
 http://localhost:8080/app/
 ```
 
-It includes verified identity-token exchange, requirement submission with
+It includes account signup, password login, Google and GitHub OAuth, requirement submission with
 matching criteria, and an authenticated view of the user's saved manufacturer
 matches. The showcase keeps the resulting SourceMatch token in browser session
 storage only, validates restored sessions through `/auth/me`, and revokes the
@@ -87,10 +87,68 @@ concurrent runs on an outdated branch revision are cancelled.
 
 ## Authentication API
 
-### `POST /auth/exchange`
+### Username and password
 
-Exchange a verified JWT from the consuming application's OAuth/OIDC identity
-provider for a one-hour SourceMatch session:
+Create an account with `POST /auth/signup`:
+
+```bash
+curl -X POST http://localhost:8080/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"username":"example-user","email":"user@example.com","password":"a-long-unique-password"}'
+```
+
+The username must be 3–50 characters and may contain letters, numbers, `.`,
+`_`, and `-`. Passwords must be 12–128 characters. Passwords are salted and
+hashed with scrypt and are never returned or stored as plaintext. Email is
+optional for password accounts and is not treated as verified.
+
+Log in with `POST /auth/login`:
+
+```bash
+curl -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"example-user","password":"a-long-unique-password"}'
+```
+
+Login failures use a generic response to avoid revealing whether an account
+exists. Five failed attempts temporarily lock password login for that account.
+
+### Google and GitHub OAuth
+
+Register OAuth applications with these callback URLs:
+
+```text
+http://localhost:8080/auth/oauth/google/callback
+http://localhost:8080/auth/oauth/github/callback
+```
+
+Then configure `OAUTH_BASE_URL`, `OAUTH_SUCCESS_URL`, and each provider's client
+ID and secret using `.env.example`. Begin authorization by navigating the
+browser to either:
+
+```text
+GET /auth/oauth/google/start
+GET /auth/oauth/github/start
+```
+
+The server validates a single-use state value, uses PKCE, exchanges the
+authorization code server-side, and requires a verified provider email. After
+the callback it redirects to `OAUTH_SUCCESS_URL` with a short-lived, single-use
+handoff code. The frontend exchanges that code through `POST
+/auth/oauth/complete`; bearer tokens are not placed in redirect URLs.
+
+Accounts from different identity providers are not automatically merged based
+only on matching email addresses. This intentionally avoids email-based account
+takeover; explicit, authenticated account linking can be added later if needed.
+
+### Sessions and optional external IdP exchange
+
+Successful signup, login, and OAuth completion return a one-hour SourceMatch
+session:
+
+`POST /auth/exchange` remains available when the consuming application already
+has its own OAuth/OIDC identity provider. Exchange that provider's verified JWT
+for a SourceMatch session:
 
 ```bash
 curl -X POST http://localhost:8080/auth/exchange \
@@ -127,10 +185,6 @@ request checks that the session is present, unexpired, and not revoked.
 Use `POST /auth/logout` to revoke the current bearer token and
 `POST /auth/logout-all` to revoke every session for the current user. `GET
 /auth/me` returns the authenticated identity, role, and permissions.
-
-The old username-only `POST /auth/login` route is disabled by default and
-returns `404`. It is available solely for local demonstrations when
-`AUTH_ALLOW_INSECURE_LOGIN=true`; never enable it in production.
 
 Routes can be protected by importing and applying `validateJwt`:
 

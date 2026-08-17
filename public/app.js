@@ -24,6 +24,8 @@ function apiBaseUrl() {
 }
 
 const API_BASE_URL = apiBaseUrl();
+document.querySelector("#google-login").href = `${API_BASE_URL}/auth/oauth/google/start`;
+document.querySelector("#github-login").href = `${API_BASE_URL}/auth/oauth/github/start`;
 
 const views = {
   login: document.querySelector("#login-view"),
@@ -112,30 +114,45 @@ function optionalNumber(value) {
   return value === "" ? undefined : Number(value);
 }
 
-document.querySelector("#login-form").addEventListener("submit", async (event) => {
+async function submitCredentials(event, path, pendingLabel, idleLabel) {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector("button[type=submit]");
   const message = document.querySelector("#login-message");
   message.textContent = "";
   button.disabled = true;
-  button.textContent = "Signing in…";
+  button.textContent = pendingLabel;
   try {
-    const identityToken = String(new FormData(form).get("identityToken") || "").trim();
-    const data = await api("/auth/exchange", {
+    const values = Object.fromEntries(new FormData(form));
+    if (!values.email) delete values.email;
+    const data = await api(path, {
       method: "POST",
-      body: JSON.stringify({ identityToken }),
+      body: JSON.stringify(values),
     });
     setSession(data.token, data.user);
+    form.reset();
     showView("requirements");
   } catch (error) {
     message.textContent = error.message;
   } finally {
-    form.reset();
     button.disabled = false;
-    button.textContent = "Verify and continue";
+    button.textContent = idleLabel;
   }
-});
+}
+
+document.querySelector("#login-form").addEventListener("submit", (event) =>
+  submitCredentials(event, "/auth/login", "Signing in…", "Log in"));
+document.querySelector("#signup-form").addEventListener("submit", (event) =>
+  submitCredentials(event, "/auth/signup", "Creating account…", "Create account"));
+
+document.querySelectorAll("[data-auth-view]").forEach((button) => button.addEventListener("click", () => {
+  const signup = button.dataset.authView === "signup";
+  document.querySelector("#login-form").hidden = signup;
+  document.querySelector("#signup-form").hidden = !signup;
+  document.querySelectorAll("[data-auth-view]").forEach((candidate) =>
+    candidate.classList.toggle("active", candidate === button));
+  document.querySelector("#login-message").textContent = "";
+}));
 
 document.querySelector("#requirement-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -360,6 +377,27 @@ window.addEventListener("hashchange", () => {
 
 async function initializeSession() {
   updateSessionUi();
+  const parameters = new URLSearchParams(window.location.search);
+  const oauthCode = parameters.get("oauth_code");
+  const oauthError = parameters.get("oauth_error");
+  if (oauthCode || oauthError) window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+  if (oauthError) {
+    clearSession();
+    document.querySelector("#login-message").textContent = "OAuth sign-in failed. Please try again.";
+    showView("login");
+    return;
+  }
+  if (oauthCode) {
+    try {
+      const data = await api("/auth/oauth/complete", { method: "POST", body: JSON.stringify({ code: oauthCode }) });
+      setSession(data.token, data.user);
+    } catch {
+      clearSession();
+      document.querySelector("#login-message").textContent = "OAuth sign-in expired or was already used.";
+      showView("login");
+      return;
+    }
+  }
   if (!state.token) {
     showView("login");
     return;

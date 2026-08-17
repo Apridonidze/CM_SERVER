@@ -8,10 +8,15 @@ export function ensureDatabaseIndexes(database: Db): Promise<void> {
 
   pending = Promise.all([
     database.collection("users").createIndex({ usernameKey: 1 }, { unique: true }),
+    database.collection("users").createIndex({ loginUsernameKey: 1 }, { unique: true, sparse: true }),
     database.collection("users").createIndex({ identityIssuer: 1, identitySubject: 1 }, { unique: true, sparse: true }),
     database.collection("auth-sessions").createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection("auth-sessions").createIndex({ userId: 1, revokedAt: 1 }),
     database.collection("auth-sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("oauth-states").createIndex({ stateHash: 1 }, { unique: true }),
+    database.collection("oauth-states").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("oauth-handoffs").createIndex({ codeHash: 1 }, { unique: true }),
+    database.collection("oauth-handoffs").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("requirements").createIndex({ userId: 1, _id: -1 }),
     database.collection("requirements").createIndex({ status: 1, lastMatchedAt: 1 }),
     database.collection("requirements").createIndex({ status: 1, "matchingSearch.geography": 1 }),

@@ -46,7 +46,7 @@ button { cursor: pointer; }
 .muted { color: var(--muted); }
 
 label { display: flex; flex-direction: column; gap: 8px; color: #344139; font-size: 13px; font-weight: 700; }
-.auth-panel label { margin: 30px 0 20px; }
+.auth-panel label { margin: 16px 0; }
 input, textarea { width: 100%; border: 1px solid #ccd5cd; background: #fbfcfa; border-radius: 10px; padding: 12px 13px; color: var(--ink); outline: none; font-weight: 450; transition: border .15s, box-shadow .15s; }
 textarea { resize: vertical; }
 input:focus, textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(31,96,69,.12); }
@@ -59,6 +59,14 @@ small { color: var(--muted); font-weight: 450; }
 .button-secondary { background: var(--green-soft); color: var(--green-dark); }
 .button-quiet { padding: 8px 12px; background: transparent; color: var(--green); border: 1px solid var(--line); }
 .button-wide { width: 100%; }
+.oauth-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+.oauth-buttons .button { text-align: center; text-decoration: none; font-size: 13px; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; margin: 22px 0 14px; }
+.auth-divider::before, .auth-divider::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #edf1ed; }
+.auth-tabs button { border: 0; border-radius: 7px; padding: 8px; color: var(--muted); background: transparent; font-size: 12px; font-weight: 750; }
+.auth-tabs button.active { color: var(--green); background: white; box-shadow: 0 2px 8px rgba(31,54,41,.08); }
+.credential-form { margin-top: 8px; }
 .form-message { min-height: 20px; color: var(--danger); font-size: 13px; margin: 12px 0 0; }
 .form-message.success { color: var(--green); }
 

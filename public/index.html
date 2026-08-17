@@ -37,18 +37,31 @@
             <span><b>03</b> Review ranked matches</span>
           </div>
         </div>
-        <form id="login-form" class="panel auth-panel">
+        <div class="panel auth-panel">
           <span class="eyebrow">Welcome</span>
           <h2>Sign in to continue</h2>
-          <p class="muted">Paste a verified ID token issued by the OAuth/OIDC provider configured for this API.</p>
-          <label>
-            Identity provider token
-            <textarea id="identity-token" name="identityToken" autocomplete="off" spellcheck="false" required rows="6" maxlength="20000" placeholder="eyJhbGciOiJSUzI1NiIs…"></textarea>
-            <small>The provider token is exchanged once and is never stored by this page.</small>
-          </label>
-          <button class="button button-primary button-wide" type="submit">Verify and continue</button>
+          <div class="oauth-buttons">
+            <a id="google-login" class="button button-secondary" href="#">Continue with Google</a>
+            <a id="github-login" class="button button-secondary" href="#">Continue with GitHub</a>
+          </div>
+          <div class="auth-divider"><span>or use a password</span></div>
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button class="active" type="button" data-auth-view="login">Log in</button>
+            <button type="button" data-auth-view="signup">Create account</button>
+          </div>
+          <form id="login-form" class="credential-form">
+            <label>Username<input name="username" autocomplete="username" required maxlength="50" /></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
+            <button class="button button-primary button-wide" type="submit">Log in</button>
+          </form>
+          <form id="signup-form" class="credential-form" hidden>
+            <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,49}" /></label>
+            <label>Email <small>Optional</small><input name="email" type="email" autocomplete="email" maxlength="320" /></label>
+            <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" /><small>Use at least 12 characters.</small></label>
+            <button class="button button-primary button-wide" type="submit">Create account</button>
+          </form>
           <p id="login-message" class="form-message" role="alert"></p>
-        </form>
+        </div>
       </section>
 
       <section id="requirements-view" class="page view" hidden>

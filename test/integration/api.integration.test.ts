@@ -14,7 +14,6 @@ if (Number(process.env.REDIS_DB) !== 15) {
   throw new Error("Integration tests require the isolated Redis database 15");
 }
 
-process.env.AUTH_ALLOW_INSECURE_LOGIN = "true";
 process.env.JWT_SECRET = "integration-test-secret-that-is-long-enough";
 process.env.JWT_ISSUER = "sourcematch-integration";
 process.env.JWT_AUDIENCE = "sourcematch-integration-client";
@@ -41,11 +40,12 @@ async function request(path: string, options: RequestInit = {}) {
   return { response, body: body as Record<string, any> | undefined };
 }
 
-async function login(username: string) {
-  const result = await request("/auth/login", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username }),
+async function signup(username: string) {
+  const result = await request("/auth/signup", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password: "integration-test-password" }),
   });
-  assert.equal(result.response.status, 200);
+  assert.equal(result.response.status, 201);
   return result.body!;
 }
 
@@ -77,7 +77,7 @@ test.after(async () => {
 });
 
 test("authenticated requirement flow is tenant-isolated and enqueues matching", async () => {
-  const alice = await login("integration-alice");
+  const alice = await signup("integration-alice");
   assert.equal(alice.user.role, "user");
   assert.ok(alice.user.permissions.includes("requirements:write"));
 
@@ -93,7 +93,7 @@ test("authenticated requirement flow is tenant-isolated and enqueues matching", 
   assert.equal(aliceRequirements.response.status, 200);
   assert.equal(aliceRequirements.body?.requirements.length, 1);
 
-  const bob = await login("integration-bob");
+  const bob = await signup("integration-bob");
   const bobRequirements = await request("/requirements", { headers: { authorization: `Bearer ${bob.token}` } });
   assert.equal(bobRequirements.response.status, 200);
   assert.equal(bobRequirements.body?.requirements.length, 0);
@@ -103,7 +103,13 @@ test("authenticated requirement flow is tenant-isolated and enqueues matching", 
 });
 
 test("permissions are enforced and revoked sessions immediately stop working", async () => {
-  const session = await login("integration-revocation");
+  await signup("integration-revocation");
+  const login = await request("/auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "integration-revocation", password: "integration-test-password" }),
+  });
+  assert.equal(login.response.status, 200);
+  const session = login.body!;
   const decoded = jwt.decode(session.token) as jwt.JwtPayload;
   const restrictedToken = jwt.sign({ username: session.user.username, role: "user", permissions: [] }, process.env.JWT_SECRET!, {
     algorithm: "HS256", subject: session.user.id, jwtid: decoded.jti, expiresIn: "1h",
