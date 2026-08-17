@@ -4,13 +4,14 @@ import { getDatabase } from "../config/mongodb.js";
 import type { MatchingCriteria } from "../matching/types.js";
 import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
+import { requirePermission } from "../middleware/authorization.js";
 import { enqueueRequirementMatching } from "../queues/matching.queue.js";
 import { buildRequirementSearchFields, REQUIREMENT_SEARCH_VERSION } from "../matching/searchFields.js";
 import { pageMetadata, parsePagination } from "./pagination.js";
 
 const requirementsRouter = Router();
 
-requirementsRouter.get("/", validateJwt, async (req, res) => {
+requirementsRouter.get("/", validateJwt, requirePermission("requirements:read"), async (req, res) => {
   try {
     const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();
@@ -45,7 +46,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-requirementsRouter.post("/", validateJwt, async (req, res) => {
+requirementsRouter.post("/", validateJwt, requirePermission("requirements:write"), async (req, res) => {
   const {
     productName,
     quantity,

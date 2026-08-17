@@ -2,12 +2,13 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
 import validateJwt from "../middleware/auth.js";
+import { requirePermission } from "../middleware/authorization.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { assertPublicHttpUrl } from "../scraper/urlSafety.js";
 
 const uploaderRouter = Router();
 
-uploaderRouter.post("/", validateJwt, rateLimit("url-submit", Number(process.env.URL_RATE_LIMIT) || 60), async (req, res) => {
+uploaderRouter.post("/", validateJwt, requirePermission("catalog:submit"), rateLimit("url-submit", Number(process.env.URL_RATE_LIMIT) || 60), async (req, res) => {
   const url = req.query.url;
 
   if (typeof url !== "string" || url.trim() === "") {

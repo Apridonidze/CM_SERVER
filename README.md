@@ -55,14 +55,15 @@ JWT_SECRET=replace-with-a-long-random-secret npm run dev
 
 ## Authentication API
 
-### `POST /auth/login`
+### `POST /auth/exchange`
 
-Create a one-hour JWT using a test username:
+Exchange a verified JWT from the consuming application's OAuth/OIDC identity
+provider for a one-hour SourceMatch session:
 
 ```bash
-curl -X POST http://localhost:8080/auth/login \
+curl -X POST http://localhost:8080/auth/exchange \
   -H "Content-Type: application/json" \
-  -d '{"username":"test-user"}'
+  -d '{"identityToken":"OIDC_ID_TOKEN"}'
 ```
 
 Successful response:
@@ -73,25 +74,43 @@ Successful response:
   "token": "JWT_TOKEN",
   "user": {
     "id": "MONGODB_USER_ID",
-    "username": "test-user"
-  }
+    "username": "Verified User",
+    "role": "user",
+    "permissions": ["requirements:read", "requirements:write", "matching:read", "manufacturers:read", "catalog:submit"]
+  },
+  "expiresAt": "2026-08-18T12:00:00.000Z"
 }
 ```
 
-The `username` field is required and must be a non-empty string. Logging in
-creates the user in the MongoDB `users` collection, or reuses the existing user
-when the username already exists (case-insensitively).
+Configure `OIDC_ISSUER`, `OIDC_AUDIENCE`, and the provider's explicit
+`OIDC_JWKS_URL`. Tokens are checked for signature, key ID, asymmetric algorithm,
+issuer, audience, expiry, and verified email when an email claim is present.
+The server does not perform discovery from a user-controlled issuer URL.
+
+The only current role is `user`. Its explicit permissions are enforced at each
+protected route with `requirePermission`. SourceMatch JWTs contain a random
+session ID, while MongoDB stores only its SHA-256 hash. Every authenticated
+request checks that the session is present, unexpired, and not revoked.
+
+Use `POST /auth/logout` to revoke the current bearer token and
+`POST /auth/logout-all` to revoke every session for the current user. `GET
+/auth/me` returns the authenticated identity, role, and permissions.
+
+The old username-only `POST /auth/login` route is disabled by default and
+returns `404`. It is available solely for local demonstrations when
+`AUTH_ALLOW_INSECURE_LOGIN=true`; never enable it in production.
 
 Routes can be protected by importing and applying `validateJwt`:
 
 ```ts
-router.get("/private", validateJwt, (req, res) => {
+router.get("/private", validateJwt, requirePermission("requirements:read"), (req, res) => {
   res.json({ user: req.user });
 });
 ```
 
 Protected endpoints expect the token in the `Authorization: Bearer JWT_TOKEN`
-header. Missing, invalid, and expired tokens return HTTP `401`.
+header. Missing, invalid, expired, and revoked tokens return HTTP `401`.
+Authenticated users without the required permission receive HTTP `403`.
 
 ## Requirements API
 

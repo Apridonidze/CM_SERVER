@@ -5,6 +5,9 @@ declare global {
       user?: {
         id: string;
         username: string;
+        sessionId: string;
+        role: import("../auth/permissions.js").UserRole;
+        permissions: import("../auth/permissions.js").Permission[];
       };
     }
   }

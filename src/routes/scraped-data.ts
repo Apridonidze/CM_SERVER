@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { getDatabase } from "../config/mongodb.js";
 import validateJwt from "../middleware/auth.js";
+import { requirePermission } from "../middleware/authorization.js";
 import { pageMetadata, parsePagination } from "./pagination.js";
 
 const scrapedDataRouter = Router();
 
-scrapedDataRouter.get("/", validateJwt, async (req, res) => {
+scrapedDataRouter.get("/", validateJwt, requirePermission("manufacturers:read"), async (req, res) => {
   try {
     const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();

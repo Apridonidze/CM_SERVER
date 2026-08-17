@@ -3,11 +3,12 @@ import { ObjectId } from "mongodb";
 import { getDatabase } from "../config/mongodb.js";
 import { getMatchingResultsForUser } from "../matching/storage.js";
 import validateJwt from "../middleware/auth.js";
+import { requirePermission } from "../middleware/authorization.js";
 import { pageMetadata, parsePagination } from "./pagination.js";
 
 const matchingRouter = Router();
 
-matchingRouter.get("/", validateJwt, async (req, res) => {
+matchingRouter.get("/", validateJwt, requirePermission("matching:read"), async (req, res) => {
   try {
     const { limit, before } = parsePagination(req.query);
     const database = await getDatabase();
