@@ -23,6 +23,14 @@ export interface ScrapedData {
   companyName: string;
   numberOfFacilities: number;
   locations: WebsiteLocation[];
+  imageCandidates?: WebsiteImageCandidate[];
+}
+
+export interface WebsiteImageCandidate {
+  url: string;
+  alt: string;
+  title: string;
+  context: string;
 }
 
 export interface WebsiteLink {
@@ -117,6 +125,7 @@ export interface WebsiteData {
   text: string;
   metadata: Record<string, string>;
   navigationLinks?: WebsiteLink[];
+  imageCandidates?: WebsiteImageCandidate[];
 }
 
 export interface AggregatedSiteData {

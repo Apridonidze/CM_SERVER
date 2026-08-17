@@ -146,3 +146,13 @@ test("facility and domestic-only requirements are enforced", () => {
     categories: ["body care"], formats: ["lotion"], facility_count: 2, has_overseas_facilities: true,
   })), undefined);
 });
+
+test("explicit non-manufacturer entities are never returned as matches", () => {
+  const requirement: MatchableRequirement = { productName: "face cream", quantity: 1_000 };
+  assert.equal(matchManufacturer(requirement, manufacturer({
+    entity_type: "brand", categories: ["skincare"], formats: ["cream"],
+  })), undefined);
+  assert.ok(matchManufacturer(requirement, manufacturer({
+    entity_type: "contract_manufacturer", categories: ["skincare"], formats: ["cream"],
+  })));
+});

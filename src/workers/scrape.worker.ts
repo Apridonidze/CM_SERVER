@@ -9,6 +9,7 @@ import {
   hasPopulatedCanonicalData,
 } from "../normalization/completenessChecker.js";
 import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
+import { certificationImageMetadata, extractCertificationOcr } from "../normalization/certificationOcr.js";
 import { applyFacilityEvidence, extractFacilityEvidence } from "../normalization/facilityEvidence.js";
 import { enqueueAffectedRequirements } from "../matching/targetedRematch.js";
 import { buildManufacturerSearchFields, MANUFACTURER_SEARCH_VERSION } from "../matching/searchFields.js";
@@ -180,6 +181,12 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
 
     console.log(`[${workerName}] Starting scrape: ${sourceUrl}`);
     const scraped = await scrapeSite(job.url);
+    const imageCandidates = scraped.data.imageCandidates ?? [];
+    const imageMetadata = certificationImageMetadata(imageCandidates);
+    const certificationOcr = await extractCertificationOcr(imageCandidates);
+    if (imageMetadata || certificationOcr) {
+      scraped.data.text = [scraped.data.text, imageMetadata, certificationOcr].filter(Boolean).join("\n\n");
+    }
 
     if (
       scraped.data.text.trim() === "" &&

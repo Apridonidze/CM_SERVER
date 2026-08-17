@@ -233,6 +233,10 @@ function matchManufacturer(
   requirement: MatchableRequirement,
   manufacturer: ManufacturerDocument,
 ): ManufacturerMatch | undefined {
+  const entityTypes = values(manufacturer, ["entity_type"]);
+  if (entityTypes.length > 0 && !entityTypes.includes("contract manufacturer") && !entityTypes.includes("unknown")) {
+    return undefined;
+  }
   const hardResults = matchingConfig.hardFilters.map((filter) => ({
     filter,
     result: applyHardFilter(filter, requirement, manufacturer),

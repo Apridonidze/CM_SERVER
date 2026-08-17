@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import type { ScrapedData, WebsiteLink, WebsiteLocation } from "./types.js";
+import type { ScrapedData, WebsiteImageCandidate, WebsiteLink, WebsiteLocation } from "./types.js";
 
 const clean = (value: string): string => value.replace(/\s+/g, " ").trim();
 
@@ -69,6 +69,24 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
 
   const companyNames: string[] = [];
   const locations: WebsiteLocation[] = [];
+  const imageCandidates: WebsiteImageCandidate[] = [];
+
+  $("img[src]").each((_, image) => {
+    const source = $(image).attr("src");
+    if (!source || source.startsWith("data:")) return;
+    try {
+      const resolved = new URL(source, url);
+      if (!["http:", "https:"].includes(resolved.protocol)) return;
+      const parent = $(image).closest("[class], [id]").first();
+      const candidate = {
+        url: resolved.toString(),
+        alt: clean($(image).attr("alt") ?? ""),
+        title: clean($(image).attr("title") ?? ""),
+        context: clean(`${parent.attr("class") ?? ""} ${parent.attr("id") ?? ""}`).slice(0, 300),
+      };
+      if (!imageCandidates.some((existing) => existing.url === candidate.url)) imageCandidates.push(candidate);
+    } catch { }
+  });
 
   const visitJsonLd = (value: unknown): void => {
     
@@ -168,7 +186,7 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     fields, tables, jsonLd, metadata, links, navigationLinks,
     companyName: companyNames[0] ?? metadata["og:site_name"] ?? metadata["application-name"] ?? "",
     numberOfFacilities: locations.length,
-    locations,
+    locations, imageCandidates,
   };
 
   if (canonicalUrl !== undefined) result.canonicalUrl = canonicalUrl;

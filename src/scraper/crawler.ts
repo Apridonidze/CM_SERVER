@@ -6,7 +6,7 @@ import { scrape, scrapeMany, validateUrl } from "./scraper.js";
 import { getSocialPlatform } from "./socialLinks.js";
 import { verifiedCompanyDomains } from "./domainFilter.js";
 
-import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteLink, type WebsiteLocation } from "./types.js";
+import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteImageCandidate, type WebsiteLink, type WebsiteLocation } from "./types.js";
 
 const DEFAULT_MAX_PAGES = 40;
 const DEFAULT_MAX_DEPTH = 2;
@@ -242,6 +242,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
   const locations: WebsiteLocation[] = [];
   const metadataValues: Record<string, string[]> = {};
   const capabilityNavigationLinks: WebsiteLink[] = [];
+  const imageCandidates: WebsiteImageCandidate[] = [];
 
   for (const page of successfulPages) {
 
@@ -263,6 +264,9 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
         capabilityNavigationLinks.push(link);
       }
     }
+    for (const image of page.data.imageCandidates ?? []) {
+      if (!imageCandidates.some((existing) => existing.url === image.url)) imageCandidates.push(image);
+    }
     
   }
 
@@ -281,7 +285,7 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
     data: {
       url: start.toString(), socialLinks, observedDomains, companyName,
       numberOfFacilities: locations.length,
-      locations, text: combinedText, metadata, navigationLinks: capabilityNavigationLinks,
+      locations, text: combinedText, metadata, navigationLinks: capabilityNavigationLinks, imageCandidates,
     },
     discoveredUrls: queued.size,
     scrapedUrls: visited.size,
