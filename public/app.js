@@ -163,40 +163,13 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
   message.classList.remove("success");
   message.textContent = "";
 
-  let specifications;
-  try {
-    specifications = values.specifications ? JSON.parse(values.specifications) : undefined;
-    if (specifications !== undefined && (typeof specifications !== "object" || specifications === null || Array.isArray(specifications))) {
-      throw new Error("Specifications must be a JSON object.");
-    }
-  } catch (error) {
-    message.textContent = error.message === "Specifications must be a JSON object."
-      ? error.message : "Specifications contains invalid JSON.";
-    return;
-  }
-
   const matchingCriteria = {
     geography: commaList(values.geography),
     categories: commaList(values.categories),
-    serviceModels: commaList(values.serviceModels),
-    processes: commaList(values.processes),
-    otcMonographs: commaList(values.otcMonographs),
     ...(form.elements.otcRequired.checked ? { otcRequired: true } : {}),
     moqBands: commaList(values.moqBands),
     certifications: commaList(values.certifications),
     formats: commaList(values.formats),
-    testingCapabilities: commaList(values.testingCapabilities),
-    sustainability: commaList(values.sustainability),
-    specialties: commaList(values.specialties),
-    brandTiers: commaList(values.brandTiers),
-    channels: commaList(values.channels),
-    retailerExperience: commaList(values.retailerExperience),
-    formulaIpOwnership: commaList(values.formulaIpOwnership),
-    ...(form.elements.regulatorySupportRequired.checked ? { regulatorySupportRequired: true } : {}),
-    ...(form.elements.warehousing3plRequired.checked ? { warehousing3plRequired: true } : {}),
-    ...(form.elements.emergingBrandsRequired.checked ? { emergingBrandsRequired: true } : {}),
-    ...(form.elements.domesticOnly.checked ? { overseasFacilitiesAllowed: false } : {}),
-    minFacilityCount: optionalNumber(values.minFacilityCount),
     requiredAnnualCapacity: optionalNumber(values.requiredAnnualCapacity),
   };
   Object.keys(matchingCriteria).forEach((key) => matchingCriteria[key] === undefined && delete matchingCriteria[key]);
@@ -206,10 +179,6 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
     quantity: Number(values.quantity),
     ...(values.unit ? { unit: values.unit } : {}),
     ...(values.description ? { description: values.description } : {}),
-    ...(specifications ? { specifications } : {}),
-    ...(values.targetPrice ? { targetPrice: Number(values.targetPrice) } : {}),
-    ...(values.currency ? { currency: values.currency } : {}),
-    ...(values.requiredBy ? { requiredBy: values.requiredBy } : {}),
     ...(Object.keys(matchingCriteria).length ? { matchingCriteria } : {}),
   };
 
@@ -304,31 +273,11 @@ function renderUnmatchedRequirements(requirements) {
       ["Description", requirement.description],
       ["Geography", criteria.geography],
       ["Categories", criteria.categories],
-      ["Service models", criteria.serviceModels],
-      ["Processes", criteria.processes],
-      ["OTC monographs", criteria.otcMonographs],
       ["OTC required", criteria.otcRequired],
       ["MOQ bands", criteria.moqBands],
       ["Certifications", criteria.certifications],
       ["Formats", criteria.formats],
-      ["Testing", criteria.testingCapabilities],
-      ["Sustainability", criteria.sustainability],
-      ["Specialties", criteria.specialties],
-      ["Brand positioning", criteria.brandTiers],
-      ["Channels", criteria.channels],
-      ["Retailer experience", criteria.retailerExperience],
-      ["Formula IP", criteria.formulaIpOwnership],
-      ["Regulatory support", criteria.regulatorySupportRequired],
-      ["Warehousing / 3PL", criteria.warehousing3plRequired],
-      ["Emerging brands", criteria.emergingBrandsRequired],
-      ["Minimum facilities", criteria.minFacilityCount],
-      ["Overseas facilities allowed", criteria.overseasFacilitiesAllowed],
       ["Annual capacity", criteria.requiredAnnualCapacity],
-      ["Target price", requirement.targetPrice === undefined
-        ? undefined
-        : `${requirement.targetPrice}${requirement.currency ? ` ${requirement.currency}` : ""}`],
-      ["Required by", requirement.requiredBy ? new Date(requirement.requiredBy).toLocaleDateString() : undefined],
-      ["Specifications", requirement.specifications],
     ].filter(([, value]) => value !== undefined && value !== null && value !== "" && (!Array.isArray(value) || value.length));
 
     return `<article class="match-group unmatched-card">

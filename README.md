@@ -226,48 +226,25 @@ Request fields:
 | --- | --- | --- | --- |
 | `geography` | Hard filter | string array | HQ city/state/country, region, metro, facility locations |
 | `categories` | Hard filter | string array | `categories`, `subcategories` |
-| `serviceModels` | Hard filter | string array | Private label, tech transfer, reformulation, reverse engineering, custom formulation, fill/finish, turnkey |
-| `processes` | Hard filter | string array | Emulsion, anhydrous, hot/cold process, aerosol, BOV, powder, two-phase, color matching, encapsulation, sheet mask |
-| `otcMonographs` | Hard filter | string array | `otc_monographs_handled` |
 | `otcRequired` | Hard filter | boolean | `does_otc_drug_products`, `otc_monograph_capable` |
 | `moqBands` | Hard filter | string array | `moq_band` |
-| `formulaIpOwnership` | Hard filter | string array | `formula_ip_ownership` |
-| `regulatorySupportRequired` | Hard filter | boolean | `offers_regulatory_support` |
-| `warehousing3plRequired` | Hard filter | boolean | `offers_warehousing_3pl` |
-| `emergingBrandsRequired` | Hard filter | boolean | Emerging-brand and indie-friendly fields |
-| `minFacilityCount` | Hard filter | positive integer | `facility_count` |
-| `overseasFacilitiesAllowed` | Hard filter when false | boolean | `has_overseas_facilities` |
 | `certifications` | Soft score (weight 40) | string array | Aggregate and individual GMP, ISO, FDA, MoCRA, organic, clean, cruelty-free, vegan and related certification fields |
 | `formats` | Soft score (weight 35) | string array | `formats` |
-| `testingCapabilities` | Soft score (weight 25) | string array | PET, stability, SPF, compatibility, clinical, analytical and lab capabilities |
-| `sustainability` | Soft score (weight 20) | string array | RSPO/FSC sourcing, PCR/recyclable/refillable packaging and facility ESG fields |
-| `specialties` | Soft score (weight 20) | string array | Actives, natural/organic, clean standards, difficult chemistry and innovation fields |
-| `brandTiers` | Soft score (weight 15) | string array | Indie, masstige, prestige, mass, professional and medical positioning |
-| `channels` | Soft score (weight 15) | string array | DTC, retail, drug, grocery, salon, spa, medical and hospitality channels |
-| `retailerExperience` | Soft score (weight 15) | string array | Retailer compliance and named retailer experience |
 | `requiredAnnualCapacity` | Soft score (weight 25) | positive number | `annual_units_capacity` |
 
-The main product brief also participates in matching. `productName` and
-`description` are compared with normalized manufacturer categories,
-subcategories, formats, processes, services, and capability text. A
-manufacturer with no evidence for the requested product is excluded.
-`specifications` are scored against normalized product, process, packaging,
-service, and certification capabilities.
-
-The requested `quantity` is checked against published numeric MOQ and maximum
-batch limits; a known incompatible limit excludes the manufacturer. `requiredBy`
-is compared with a published typical lead time. `targetPrice` is compared when
-structured unit-price evidence exists. Missing lead-time or price evidence is
-shown in the match reasons and does not silently count as either a pass or a
-failure. Soft-score weights are normalized over only the factors for which both
-a requirement and manufacturer evidence are available.
+These are the complete matching inputs. Unknown `matchingCriteria` fields are
+rejected instead of being silently ignored. Product name, quantity, unit, and
+description remain requirement metadata but do not filter or score candidates.
+Legacy optional metadata such as specifications, target price, and required-by
+date may still be stored through the API, but does not participate in matching.
+Soft-score weights are normalized over only the requested factors.
 
 Hard filters determine eligibility; passing them is never presented as a
 perfect fit. `eligibility.status` reports the gate separately from `fitScore`.
 When no soft factor can be evaluated, `fitScore` is `null` and the UI shows
-`Eligible` instead of `100%`. Soft criteria score the remaining manufacturers
-by weighted overlap or capacity fit. A scored manufacturer whose fit is `0%`
-is excluded, while an eligible unscored manufacturer remains visible.
+`Eligible` instead of `100%`. Soft criteria rank all eligible manufacturers by
+weighted overlap or capacity fit; a `0%` soft score does not make a manufacturer
+ineligible.
 
 Each match also includes `evidenceConfidence` (0–100), freshness status and
 last-confirmed date, plus criterion-level evaluations. Criterion states are
@@ -312,11 +289,7 @@ curl -X POST http://localhost:8080/requirements \
     "productName": "Stainless steel bolts",
     "quantity": 1000,
     "unit": "pieces",
-    "description": "For outdoor construction",
-    "specifications": { "size": "M8", "grade": "A4-80" },
-    "targetPrice": 0.25,
-    "currency": "USD",
-    "requiredBy": "2026-10-01",
+    "description": "Mineral sunscreen cream",
     "matchingCriteria": {
       "geography": ["United States"],
       "categories": ["Skincare"],

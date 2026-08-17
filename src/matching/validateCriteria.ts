@@ -16,29 +16,22 @@ export function parseMatchingCriteria(value: unknown): MatchingCriteria | undefi
   }
 
   const input = value as Record<string, unknown>;
+  const allowedFields = new Set([
+    "geography", "categories", "otcRequired", "moqBands",
+    "certifications", "formats", "requiredAnnualCapacity",
+  ]);
+  const unknownFields = Object.keys(input).filter((field) => !allowedFields.has(field));
+  if (unknownFields.length > 0) {
+    throw new Error(`Unsupported matching criteria: ${unknownFields.join(", ")}`);
+  }
   const geography = stringArray(input.geography, "geography");
   const categories = stringArray(input.categories, "categories");
-  const serviceModels = stringArray(input.serviceModels, "serviceModels");
-  const processes = stringArray(input.processes, "processes");
-  const otcMonographs = stringArray(input.otcMonographs, "otcMonographs");
   const moqBands = stringArray(input.moqBands, "moqBands");
   const certifications = stringArray(input.certifications, "certifications");
   const formats = stringArray(input.formats, "formats");
-  const testingCapabilities = stringArray(input.testingCapabilities, "testingCapabilities");
-  const sustainability = stringArray(input.sustainability, "sustainability");
-  const specialties = stringArray(input.specialties, "specialties");
-  const brandTiers = stringArray(input.brandTiers, "brandTiers");
-  const channels = stringArray(input.channels, "channels");
-  const retailerExperience = stringArray(input.retailerExperience, "retailerExperience");
-  const formulaIpOwnership = stringArray(input.formulaIpOwnership, "formulaIpOwnership");
 
-  for (const field of [
-    "otcRequired", "regulatorySupportRequired", "warehousing3plRequired",
-    "emergingBrandsRequired", "overseasFacilitiesAllowed",
-  ] as const) {
-    if (input[field] !== undefined && typeof input[field] !== "boolean") {
-      throw new Error(`Field "matchingCriteria.${field}" must be a boolean`);
-    }
+  if (input.otcRequired !== undefined && typeof input.otcRequired !== "boolean") {
+    throw new Error('Field "matchingCriteria.otcRequired" must be a boolean');
   }
   if (
     input.requiredAnnualCapacity !== undefined &&
@@ -47,33 +40,13 @@ export function parseMatchingCriteria(value: unknown): MatchingCriteria | undefi
   ) {
     throw new Error('Field "matchingCriteria.requiredAnnualCapacity" must be a positive number');
   }
-  if (input.minFacilityCount !== undefined &&
-      (typeof input.minFacilityCount !== "number" || !Number.isInteger(input.minFacilityCount) || input.minFacilityCount <= 0)) {
-    throw new Error('Field "matchingCriteria.minFacilityCount" must be a positive integer');
-  }
-
   return {
     ...(geography === undefined ? {} : { geography }),
     ...(categories === undefined ? {} : { categories }),
-    ...(serviceModels === undefined ? {} : { serviceModels }),
-    ...(processes === undefined ? {} : { processes }),
-    ...(otcMonographs === undefined ? {} : { otcMonographs }),
     ...(input.otcRequired === undefined ? {} : { otcRequired: input.otcRequired as boolean }),
     ...(moqBands === undefined ? {} : { moqBands }),
     ...(certifications === undefined ? {} : { certifications }),
     ...(formats === undefined ? {} : { formats }),
-    ...(testingCapabilities === undefined ? {} : { testingCapabilities }),
-    ...(sustainability === undefined ? {} : { sustainability }),
-    ...(specialties === undefined ? {} : { specialties }),
-    ...(brandTiers === undefined ? {} : { brandTiers }),
-    ...(channels === undefined ? {} : { channels }),
-    ...(retailerExperience === undefined ? {} : { retailerExperience }),
-    ...(formulaIpOwnership === undefined ? {} : { formulaIpOwnership }),
-    ...(input.regulatorySupportRequired === undefined ? {} : { regulatorySupportRequired: input.regulatorySupportRequired as boolean }),
-    ...(input.warehousing3plRequired === undefined ? {} : { warehousing3plRequired: input.warehousing3plRequired as boolean }),
-    ...(input.emergingBrandsRequired === undefined ? {} : { emergingBrandsRequired: input.emergingBrandsRequired as boolean }),
-    ...(input.minFacilityCount === undefined ? {} : { minFacilityCount: input.minFacilityCount as number }),
-    ...(input.overseasFacilitiesAllowed === undefined ? {} : { overseasFacilitiesAllowed: input.overseasFacilitiesAllowed as boolean }),
     ...(input.requiredAnnualCapacity === undefined
       ? {}
       : { requiredAnnualCapacity: input.requiredAnnualCapacity as number }),

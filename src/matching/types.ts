@@ -3,25 +3,10 @@ import type { ObjectId } from "mongodb";
 export interface MatchingCriteria {
   geography?: string[];
   categories?: string[];
-  serviceModels?: string[];
-  processes?: string[];
-  otcMonographs?: string[];
   otcRequired?: boolean;
   moqBands?: string[];
   certifications?: string[];
   formats?: string[];
-  testingCapabilities?: string[];
-  sustainability?: string[];
-  specialties?: string[];
-  brandTiers?: string[];
-  channels?: string[];
-  retailerExperience?: string[];
-  formulaIpOwnership?: string[];
-  regulatorySupportRequired?: boolean;
-  warehousing3plRequired?: boolean;
-  emergingBrandsRequired?: boolean;
-  minFacilityCount?: number;
-  overseasFacilitiesAllowed?: boolean;
   requiredAnnualCapacity?: number;
 }
 
@@ -37,8 +22,7 @@ export interface MatchableRequirement {
   matchingCriteria?: MatchingCriteria;
 }
 
-export type MatchMode = "overlap" | "capability-overlap" | "required-boolean" |
-  "minimum-number" | "forbidden-boolean";
+export type MatchMode = "overlap" | "required-boolean";
 
 export interface HardFilterConfig {
   key: string;
@@ -48,8 +32,7 @@ export interface HardFilterConfig {
   manufacturerPaths: string[];
 }
 
-export type ScoreMode = "overlap" | "capability-overlap" | "capacity-fit" | "product-fit" | "specification-fit" |
-  "lead-time-fit" | "price-fit";
+export type ScoreMode = "overlap" | "capability-overlap" | "capacity-fit";
 
 export interface SoftScoreConfig {
   key: string;

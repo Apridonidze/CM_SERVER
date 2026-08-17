@@ -2,21 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMatchingCriteria } from "../src/matching/validateCriteria.js";
 
-test("parses the expanded structured matching criteria", () => {
+test("parses only the supported matching criteria", () => {
   const result = parseMatchingCriteria({
-    serviceModels: ["private label"], processes: ["emulsion"], otcMonographs: ["sunscreen"],
-    testingCapabilities: ["stability chambers"], sustainability: ["rspo"], specialties: ["botanical"],
-    brandTiers: ["masstige"], channels: ["dtc"], retailerExperience: ["sephora"],
-    formulaIpOwnership: ["brand"], regulatorySupportRequired: true, warehousing3plRequired: true,
-    emergingBrandsRequired: true, minFacilityCount: 2, overseasFacilitiesAllowed: false,
+    geography: ["United States"], categories: ["skincare"], otcRequired: true,
+    moqBands: ["low"], certifications: ["ISO 22716"], formats: ["cream"],
+    requiredAnnualCapacity: 500_000,
   });
 
-  assert.equal(result?.minFacilityCount, 2);
-  assert.deepEqual(result?.serviceModels, ["private label"]);
-  assert.equal(result?.overseasFacilitiesAllowed, false);
+  assert.deepEqual(result, {
+    geography: ["United States"], categories: ["skincare"], otcRequired: true,
+    moqBands: ["low"], certifications: ["ISO 22716"], formats: ["cream"],
+    requiredAnnualCapacity: 500_000,
+  });
 });
 
-test("rejects invalid expanded criteria", () => {
-  assert.throws(() => parseMatchingCriteria({ minFacilityCount: 1.5 }), /positive integer/);
-  assert.throws(() => parseMatchingCriteria({ warehousing3plRequired: "yes" }), /must be a boolean/);
+test("rejects removed and invalid criteria", () => {
+  assert.throws(() => parseMatchingCriteria({ serviceModels: ["private label"] }), /Unsupported matching criteria/);
+  assert.throws(() => parseMatchingCriteria({ targetPrice: 2 }), /Unsupported matching criteria/);
+  assert.throws(() => parseMatchingCriteria({ otcRequired: "yes" }), /must be a boolean/);
+  assert.throws(() => parseMatchingCriteria({ requiredAnnualCapacity: 0 }), /positive number/);
 });
