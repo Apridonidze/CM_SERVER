@@ -23,6 +23,7 @@ export function ensureDatabaseIndexes(database: Db): Promise<void> {
     database.collection("urls").createIndex({ urlKey: 1 }, { unique: true, sparse: true }),
     database.collection("scraped-data").createIndex({ sourceUrl: 1 }),
     database.collection("scraped-data").createIndex({ "search.geography": 1 }),
+    database.collection("scraped-data").createIndex({ "search.productTerms": 1 }),
     database.collection("scraped-data").createIndex({ "search.categories": 1 }),
     database.collection("scraped-data").createIndex({ "search.serviceModels": 1 }),
     database.collection("scraped-data").createIndex({ "search.processes": 1 }),

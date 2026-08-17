@@ -80,14 +80,36 @@ export interface ManufacturerMatch {
   manufacturerId: string;
   companyName: string;
   website?: string;
+  eligibility: {
+    status: "eligible";
+    confirmedCriteria: number;
+  };
+  fitScore: number | null;
+  evidenceConfidence: number;
+  freshness: {
+    status: "fresh" | "aging" | "stale" | "unknown";
+    lastConfirmedAt?: Date;
+  };
+  criteria: CriterionEvaluation[];
+  /** @deprecated Use fitScore. Retained for existing API clients. */
   percentage: number;
   reasons: string[];
   matchedFields: string[];
 }
 
+export interface CriterionEvaluation {
+  key: string;
+  label: string;
+  kind: "eligibility" | "fit";
+  status: "confirmed" | "missing" | "contradictory" | "inferred";
+  detail: string;
+}
+
 export interface MatchingResult {
   matches: ManufacturerMatch[];
   evaluatedCount: number;
+  candidateCount: number;
+  retrievalTruncated: boolean;
   hardFilterPassedCount: number;
 }
 
@@ -106,6 +128,8 @@ export interface MatchingDocument {
   matchingCriteria?: MatchingCriteria;
   matches: ManufacturerMatch[];
   evaluatedCount: number;
+  candidateCount: number;
+  retrievalTruncated: boolean;
   hardFilterPassedCount: number;
   createdAt: Date;
   updatedAt: Date;

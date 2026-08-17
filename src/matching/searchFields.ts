@@ -1,7 +1,7 @@
 import matchingConfig from "./config.js";
 import type { ManufacturerDocument, MatchingCriteria } from "./types.js";
 
-export const MANUFACTURER_SEARCH_VERSION = 2;
+export const MANUFACTURER_SEARCH_VERSION = 3;
 export const REQUIREMENT_SEARCH_VERSION = 2;
 
 function valueAtPath(source: unknown, path: string): unknown {
@@ -13,6 +13,7 @@ function valueAtPath(source: unknown, path: string): unknown {
 
 function flatten(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.flatMap(flatten);
+  if (value instanceof Date) return [value];
   if (typeof value === "object" && value !== null) return Object.values(value).flatMap(flatten);
   return value === undefined || value === null || value === "" ? [] : [value];
 }
@@ -25,6 +26,23 @@ export function normalizeMatchingValue(value: unknown): string {
 function normalizedValues(source: unknown, paths: string[]): string[] {
   return [...new Set(paths.flatMap((path) => flatten(valueAtPath(source, path)))
     .map(normalizeMatchingValue).filter(Boolean))];
+}
+
+const PRODUCT_STOP_WORDS = new Set(["and", "for", "the", "with", "product", "products", "manufacturing"]);
+const PRODUCT_ALIASES: Record<string, string> = {
+  sunscreen: "suncare", sunblock: "suncare", spf: "suncare",
+  skincare: "skin", haircare: "hair", bodycare: "body",
+};
+
+export function productSearchTerms(value: unknown): string[] {
+  const raw = flatten(value).flatMap((item) => normalizeMatchingValue(item).split(" "));
+  return [...new Set(raw.map((item) => {
+    if (PRODUCT_ALIASES[item]) return PRODUCT_ALIASES[item];
+    if (item.length > 4 && item.endsWith("ies")) return `${item.slice(0, -3)}y`;
+    if (item.length > 4 && item.endsWith("es")) return item.slice(0, -2);
+    if (item.length > 3 && item.endsWith("s")) return item.slice(0, -1);
+    return item;
+  }).filter((item) => item.length >= 3 && !PRODUCT_STOP_WORDS.has(item)))];
 }
 
 function isTruthy(value: unknown): boolean {
@@ -44,6 +62,7 @@ function normalizedCapabilities(source: unknown, paths: string[]): string[] {
 }
 
 export interface ManufacturerSearchFields {
+  productTerms: string[];
   geography: string[];
   categories: string[];
   serviceModels: string[];
@@ -67,6 +86,9 @@ export function buildManufacturerSearchFields(manufacturer: ManufacturerDocument
   const otcPaths = hardPaths("otc");
 
   return {
+    productTerms: productSearchTerms(normalizedValues(manufacturer, [
+      "categories", "subcategories", "formats", "process_fingerprint", "service_model", "about_blurb",
+    ])),
     geography: hardValues("geography"),
     categories: hardValues("categories"),
     serviceModels: hardValues("serviceModels"),

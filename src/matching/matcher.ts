@@ -8,7 +8,7 @@ import type {
   MatchingResult,
   SoftScoreConfig,
 } from "./types.js";
-import { manufacturerHardFilterQuery } from "./searchFields.js";
+import { manufacturerHardFilterQuery, productSearchTerms } from "./searchFields.js";
 
 function valueAtPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
@@ -19,6 +19,7 @@ function valueAtPath(source: unknown, path: string): unknown {
 
 function flatten(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.flatMap(flatten);
+  if (value instanceof Date) return [value];
   if (typeof value === "object" && value !== null) return Object.values(value).flatMap(flatten);
   return value === undefined || value === null || value === "" ? [] : [value];
 }
@@ -86,6 +87,30 @@ function overlap(required: string[], available: string[]): string[] {
 function truthy(value: unknown): boolean {
   if (value === true) return true;
   return ["true", "yes", "available", "capable"].includes(normalize(value));
+}
+
+function hasEvidence(manufacturer: ManufacturerDocument, paths: string[]): boolean {
+  return paths.some((path) => flatten(valueAtPath(manufacturer, path)).length > 0);
+}
+
+function positiveEvidenceStatus(manufacturer: ManufacturerDocument): "confirmed" | "inferred" {
+  const status = values(manufacturer, ["fact_status", "capability_status", "verification_status"]);
+  return status.some((value) => value.includes("infer")) ? "inferred" : "confirmed";
+}
+
+function manufacturerFreshness(manufacturer: ManufacturerDocument): ManufacturerMatch["freshness"] {
+  const dates = ["provenance.lastExtractedAt", "provenance.lastCrawledAt", "last_enriched_at", "scrapedAt"]
+    .flatMap((path) => flatten(valueAtPath(manufacturer, path)))
+    .map((value) => value instanceof Date ? value : new Date(String(value)))
+    .filter((value) => !Number.isNaN(value.getTime()))
+    .sort((left, right) => right.getTime() - left.getTime());
+  const lastConfirmedAt = dates[0];
+  if (!lastConfirmedAt) return { status: "unknown" };
+  const ageDays = Math.max(0, (Date.now() - lastConfirmedAt.getTime()) / 86_400_000);
+  return {
+    status: ageDays <= 90 ? "fresh" : ageDays <= 365 ? "aging" : "stale",
+    lastConfirmedAt,
+  };
 }
 
 function applyHardFilter(
@@ -262,9 +287,7 @@ function matchManufacturer(
   const softResults = allSoftResults.filter(({ result }) => result.applied);
   const totalWeight = softResults.reduce((sum, { factor }) => sum + factor.weight, 0);
   const weightedScore = softResults.reduce((sum, { factor, result }) => sum + factor.weight * result.ratio, 0);
-  const percentage = totalWeight === 0
-    ? (appliedHardFilterCount > 0 ? 100 : 0)
-    : Math.round((weightedScore / totalWeight) * 100);
+  const fitScore = totalWeight === 0 ? null : Math.round((weightedScore / totalWeight) * 100);
 
   for (const { factor, result } of softResults) {
     if (result.reason) reasons.push(result.reason);
@@ -279,12 +302,57 @@ function matchManufacturer(
   }
   if (reasons.length === 0) reasons.push("No matching criteria were supplied; manufacturer was not filtered");
 
+  const evidenceStatus = positiveEvidenceStatus(manufacturer);
+  const criteria = [
+    ...hardResults.flatMap(({ filter, result }) => !result.applied ? [] : [{
+      key: filter.key,
+      label: filter.label,
+      kind: "eligibility" as const,
+      status: evidenceStatus,
+      detail: result.reason ?? `Passed required ${filter.label}`,
+    }]),
+    ...allSoftResults.flatMap(({ factor, result }) => {
+      const requested = valueAtPath(requirement, factor.requirementPath) !== undefined;
+      if (!requested) return [];
+      const available = hasEvidence(manufacturer, factor.manufacturerPaths);
+      const status = result.ratio > 0
+        ? evidenceStatus
+        : available && result.applied ? "contradictory" as const : "missing" as const;
+      return [{
+        key: factor.key,
+        label: factor.label,
+        kind: "fit" as const,
+        status,
+        detail: result.reason ?? (status === "missing"
+          ? `Manufacturer has no published ${factor.label} evidence`
+          : `Published evidence does not match requested ${factor.label}`),
+      }];
+    }),
+  ];
+  if (minimumOrder !== undefined || maximumRun !== undefined) criteria.push({
+    key: "quantity", label: "order quantity", kind: "eligibility", status: evidenceStatus,
+    detail: `Requested quantity ${requirement.quantity.toLocaleString("en-US")} fits published production limits`,
+  });
+  const evidencePoints = criteria.reduce((sum, criterion) => sum +
+    (criterion.status === "confirmed" ? 1 : criterion.status === "inferred" ? 0.6 : 0), 0);
+  const criteriaConfidence = criteria.length === 0 ? 0 : (evidencePoints / criteria.length) * 100;
+  const reportedCompleteness = positiveNumbers(manufacturer, ["profile_completeness_pct"])[0];
+  const evidenceConfidence = Math.round(reportedCompleteness === undefined
+    ? criteriaConfidence
+    : Math.min(100, criteriaConfidence * 0.7 + reportedCompleteness * 0.3));
+
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   return {
     manufacturerId: manufacturer._id.toHexString(),
     companyName: typeof manufacturer.company_name === "string" ? manufacturer.company_name : "Unknown manufacturer",
     ...(website === undefined ? {} : { website }),
-    percentage,
+    eligibility: { status: "eligible", confirmedCriteria: criteria.filter((item) =>
+      item.kind === "eligibility" && ["confirmed", "inferred"].includes(item.status)).length },
+    fitScore,
+    evidenceConfidence,
+    freshness: manufacturerFreshness(manufacturer),
+    criteria,
+    percentage: fitScore ?? 0,
     reasons,
     matchedFields,
   };
@@ -296,18 +364,40 @@ export async function findMatchingManufacturers(
   database: Db,
   requirement: MatchableRequirement,
 ): Promise<MatchingResult> {
-  const manufacturers = await database.collection<ManufacturerDocument>("scraped-data")
-    .find(manufacturerHardFilterQuery(requirement.matchingCriteria))
-    .limit(matchingConfig.candidateLimit)
-    .toArray();
+  const requiredProductTerms = productSearchTerms([requirement.productName, requirement.description]);
+  const [retrieval] = await database.collection<ManufacturerDocument>("scraped-data").aggregate<{
+    candidates: ManufacturerDocument[];
+    total: Array<{ count: number }>;
+  }>([
+    { $match: manufacturerHardFilterQuery(requirement.matchingCriteria) },
+    { $set: {
+      _retrievalScore: { $size: { $setIntersection: [
+        { $ifNull: ["$search.productTerms", []] }, requiredProductTerms,
+      ] } },
+    } },
+    { $sort: { _retrievalScore: -1, scrapedAt: -1, _id: 1 } },
+    { $facet: {
+      candidates: [{ $limit: matchingConfig.candidateLimit }],
+      total: [{ $count: "count" }],
+    } },
+  ]).toArray();
+  const manufacturers = retrieval?.candidates ?? [];
+  const candidateCount = retrieval?.total[0]?.count ?? manufacturers.length;
   const passed = manufacturers.flatMap((manufacturer) => {
     const match = matchManufacturer(requirement, manufacturer);
     return match ? [match] : [];
   });
   const matches = passed
-    .filter((match) => match.percentage > 0)
-    .sort((left, right) => right.percentage - left.percentage || left.companyName.localeCompare(right.companyName))
+    .filter((match) => match.fitScore === null || match.fitScore > 0)
+    .sort((left, right) => (right.fitScore ?? -1) - (left.fitScore ?? -1) ||
+      right.evidenceConfidence - left.evidenceConfidence || left.companyName.localeCompare(right.companyName))
     .slice(0, matchingConfig.resultLimit);
 
-  return { matches, evaluatedCount: manufacturers.length, hardFilterPassedCount: passed.length };
+  return {
+    matches,
+    evaluatedCount: manufacturers.length,
+    candidateCount,
+    retrievalTruncated: candidateCount > manufacturers.length,
+    hardFilterPassedCount: passed.length,
+  };
 }

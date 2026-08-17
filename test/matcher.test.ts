@@ -156,3 +156,35 @@ test("explicit non-manufacturer entities are never returned as matches", () => {
     entity_type: "contract_manufacturer", categories: ["skincare"], formats: ["cream"],
   })));
 });
+
+test("hard-filter-only eligibility does not fabricate a 100 percent fit", () => {
+  const result = matchManufacturer(
+    { productName: "a", quantity: 1_000, matchingCriteria: { geography: ["United States"] } },
+    manufacturer({ hq_country: "United States" }),
+  );
+
+  assert.ok(result);
+  assert.equal(result.eligibility.status, "eligible");
+  assert.equal(result.fitScore, null);
+  assert.equal(result.percentage, 0);
+});
+
+test("match trust metadata distinguishes confirmed, missing, contradictory, inferred, and freshness", () => {
+  const result = matchManufacturer(
+    {
+      productName: "face cream", quantity: 1_000, targetPrice: 3,
+      matchingCriteria: { formats: ["serum"], certifications: ["ISO 22716"] },
+    },
+    manufacturer({
+      categories: ["skincare"], formats: ["cream"], certifications: ["GMP"],
+      fact_status: "inferred", scrapedAt: new Date(),
+    }),
+  );
+
+  assert.ok(result);
+  assert.equal(result.freshness.status, "fresh");
+  assert.ok(result.criteria.some((item) => item.status === "inferred"));
+  assert.ok(result.criteria.some((item) => item.status === "contradictory"));
+  assert.ok(result.criteria.some((item) => item.status === "missing"));
+  assert.ok(result.evidenceConfidence >= 0 && result.evidenceConfidence <= 100);
+});
