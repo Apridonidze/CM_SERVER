@@ -46,6 +46,27 @@ export const matchingConfig: MatchingConfig = {
   ],
   softScores: [
     {
+      key: "product",
+      label: "product capability",
+      mode: "product-fit",
+      weight: 50,
+      requirementPath: "productName",
+      manufacturerPaths: ["categories", "subcategories", "formats", "process_fingerprint", "service_model", "about_blurb"],
+    },
+    {
+      key: "specifications",
+      label: "specifications",
+      mode: "specification-fit",
+      weight: 20,
+      requirementPath: "specifications",
+      manufacturerPaths: [
+        "categories", "subcategories", "formats", "process_fingerprint", "service_model", "certifications",
+        "airless_packaging", "secondary_packaging", "packaging_sourcing_offered", "offers_packaging_design",
+        "turnkey_capability", "cold_process_capability", "recyclable_packaging_options", "pcr_packaging_options",
+        "refillable_format_capability", "notes",
+      ],
+    },
+    {
       key: "certifications",
       label: "certifications",
       mode: "overlap",
@@ -68,6 +89,22 @@ export const matchingConfig: MatchingConfig = {
       weight: 25,
       requirementPath: "matchingCriteria.requiredAnnualCapacity",
       manufacturerPaths: ["annual_units_capacity"],
+    },
+    {
+      key: "leadTime",
+      label: "delivery timeline",
+      mode: "lead-time-fit",
+      weight: 15,
+      requirementPath: "requiredBy",
+      manufacturerPaths: ["lead_time_typical_days", "lead_time_rush_available"],
+    },
+    {
+      key: "price",
+      label: "target price",
+      mode: "price-fit",
+      weight: 10,
+      requirementPath: "targetPrice",
+      manufacturerPaths: ["unit_price", "price_per_unit", "estimated_unit_price"],
     },
   ],
 };

@@ -123,9 +123,24 @@ Request fields:
 | `categories` | Hard filter | string array | `categories`, `subcategories` |
 | `otcRequired` | Hard filter | boolean | `does_otc_drug_products`, `otc_monograph_capable` |
 | `moqBands` | Hard filter | string array | `moq_band` |
-| `certifications` | Soft score (40%) | string array | `certifications` |
-| `formats` | Soft score (35%) | string array | `formats` |
-| `requiredAnnualCapacity` | Soft score (25%) | positive number | `annual_units_capacity` |
+| `certifications` | Soft score (weight 40) | string array | `certifications` |
+| `formats` | Soft score (weight 35) | string array | `formats` |
+| `requiredAnnualCapacity` | Soft score (weight 25) | positive number | `annual_units_capacity` |
+
+The main product brief also participates in matching. `productName` and
+`description` are compared with normalized manufacturer categories,
+subcategories, formats, processes, services, and capability text. A
+manufacturer with no evidence for the requested product is excluded.
+`specifications` are scored against normalized product, process, packaging,
+service, and certification capabilities.
+
+The requested `quantity` is checked against published numeric MOQ and maximum
+batch limits; a known incompatible limit excludes the manufacturer. `requiredBy`
+is compared with a published typical lead time. `targetPrice` is compared when
+structured unit-price evidence exists. Missing lead-time or price evidence is
+shown in the match reasons and does not silently count as either a pass or a
+failure. Soft-score weights are normalized over only the factors for which both
+a requirement and manufacturer evidence are available.
 
 Hard filters remove manufacturers that do not meet a supplied criterion. Soft
 criteria score the remaining manufacturers by weighted overlap or capacity fit.

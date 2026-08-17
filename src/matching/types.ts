@@ -13,6 +13,12 @@ export interface MatchingCriteria {
 export interface MatchableRequirement {
   productName: string;
   quantity: number;
+  unit?: string;
+  description?: string;
+  specifications?: Record<string, unknown>;
+  targetPrice?: number;
+  currency?: string;
+  requiredBy?: Date;
   matchingCriteria?: MatchingCriteria;
 }
 
@@ -26,7 +32,8 @@ export interface HardFilterConfig {
   manufacturerPaths: string[];
 }
 
-export type ScoreMode = "overlap" | "capacity-fit";
+export type ScoreMode = "overlap" | "capacity-fit" | "product-fit" | "specification-fit" |
+  "lead-time-fit" | "price-fit";
 
 export interface SoftScoreConfig {
   key: string;
@@ -74,6 +81,12 @@ export interface MatchingDocument {
   requirementId: ObjectId;
   productName: string;
   quantity: number;
+  unit?: string;
+  description?: string;
+  specifications?: Record<string, unknown>;
+  targetPrice?: number;
+  currency?: string;
+  requiredBy?: Date;
   matchingCriteria?: MatchingCriteria;
   matches: ManufacturerMatch[];
   evaluatedCount: number;
