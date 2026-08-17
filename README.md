@@ -14,6 +14,9 @@ start:api` and `npm run start:workers` after building. The API exposes `GET
 Redis authentication, TLS, database number, and connection timeout are
 configurable through the `REDIS_*` variables in `.env.example`; JSON request
 bodies are limited to `256kb` by default through `JSON_BODY_LIMIT`.
+Scraped manufacturer normalization uses `NORMALIZATION_MODEL` (default
+`qwen/qwen3.6-27b`); configure it to a text model available to the supplied
+Groq API key.
 
 The server runs at:
 

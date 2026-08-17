@@ -27,7 +27,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const capacityEvidence = extractCapacityEvidence(scrapedData.text);
 
     const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
+        model: process.env.NORMALIZATION_MODEL?.trim() || "qwen/qwen3.6-27b",
         response_format: { type: "json_object" },
 
         messages: [
