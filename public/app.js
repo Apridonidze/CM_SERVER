@@ -1,14 +1,14 @@
 function storedUser() {
   try {
-    return JSON.parse(localStorage.getItem("sourcematch_user") || "null");
+    return JSON.parse(sessionStorage.getItem("sourcematch_user") || "null");
   } catch {
-    localStorage.removeItem("sourcematch_user");
+    sessionStorage.removeItem("sourcematch_user");
     return null;
   }
 }
 
 const state = {
-  token: localStorage.getItem("sourcematch_token") || "",
+  token: sessionStorage.getItem("sourcematch_token") || "",
   user: storedUser(),
 };
 
@@ -52,14 +52,16 @@ function safeWebsite(value) {
 function setSession(token, user) {
   state.token = token;
   state.user = user;
-  localStorage.setItem("sourcematch_token", token);
-  localStorage.setItem("sourcematch_user", JSON.stringify(user));
+  sessionStorage.setItem("sourcematch_token", token);
+  sessionStorage.setItem("sourcematch_user", JSON.stringify(user));
   updateSessionUi();
 }
 
 function clearSession() {
   state.token = "";
   state.user = null;
+  sessionStorage.removeItem("sourcematch_token");
+  sessionStorage.removeItem("sourcematch_user");
   localStorage.removeItem("sourcematch_token");
   localStorage.removeItem("sourcematch_user");
   updateSessionUi();
@@ -68,7 +70,8 @@ function clearSession() {
 function updateSessionUi() {
   nav.hidden = !state.token;
   userMenu.hidden = !state.token;
-  usernameLabel.textContent = state.user?.username || "";
+  usernameLabel.textContent = state.user
+    ? `${state.user.username}${state.user.role ? ` · ${state.user.role}` : ""}` : "";
 }
 
 function showView(name) {
@@ -118,18 +121,19 @@ document.querySelector("#login-form").addEventListener("submit", async (event) =
   button.disabled = true;
   button.textContent = "Signing in…";
   try {
-    const data = await api("/auth/login", {
+    const identityToken = String(new FormData(form).get("identityToken") || "").trim();
+    const data = await api("/auth/exchange", {
       method: "POST",
-      body: JSON.stringify({ username: new FormData(form).get("username") }),
+      body: JSON.stringify({ identityToken }),
     });
     setSession(data.token, data.user);
-    form.reset();
     showView("requirements");
   } catch (error) {
     message.textContent = error.message;
   } finally {
+    form.reset();
     button.disabled = false;
-    button.textContent = "Continue";
+    button.textContent = "Verify and continue";
   }
 });
 
@@ -337,11 +341,37 @@ async function loadMatches() {
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
 document.querySelector("#refresh-matches").addEventListener("click", loadMatches);
-document.querySelector("#logout-button").addEventListener("click", () => { clearSession(); showView("login"); });
+document.querySelector("#logout-button").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch { /* A rejected/expired session is already cleared by api(). */ }
+  finally {
+    clearSession();
+    showView("login");
+    button.disabled = false;
+  }
+});
 window.addEventListener("hashchange", () => {
   const target = window.location.hash.slice(1);
   if (target in views && target !== "login") showView(target);
 });
 
-updateSessionUi();
-showView(state.token ? (window.location.hash.slice(1) || "requirements") : "login");
+async function initializeSession() {
+  updateSessionUi();
+  if (!state.token) {
+    showView("login");
+    return;
+  }
+  try {
+    const data = await api("/auth/me");
+    setSession(state.token, data.user);
+    showView(window.location.hash.slice(1) || "requirements");
+  } catch {
+    clearSession();
+    showView("login");
+  }
+}
+
+void initializeSession();

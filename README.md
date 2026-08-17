@@ -27,8 +27,11 @@ The browser UI is available at:
 http://localhost:8080/app/
 ```
 
-It includes username login, requirement submission with matching criteria, and
-an authenticated view of the user's saved manufacturer matches.
+It includes verified identity-token exchange, requirement submission with
+matching criteria, and an authenticated view of the user's saved manufacturer
+matches. The showcase keeps the resulting SourceMatch token in browser session
+storage only, validates restored sessions through `/auth/me`, and revokes the
+server-side session through `/auth/logout`.
 
 The UI is optional and isolated under `public/`. Disable it while keeping every
 API available by setting:

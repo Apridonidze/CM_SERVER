@@ -40,12 +40,13 @@
         <form id="login-form" class="panel auth-panel">
           <span class="eyebrow">Welcome</span>
           <h2>Sign in to continue</h2>
-          <p class="muted">For testing, only a username is required.</p>
+          <p class="muted">Paste a verified ID token issued by the OAuth/OIDC provider configured for this API.</p>
           <label>
-            Username
-            <input id="username" name="username" autocomplete="username" required maxlength="100" placeholder="e.g. alex" />
+            Identity provider token
+            <textarea id="identity-token" name="identityToken" autocomplete="off" spellcheck="false" required rows="6" maxlength="20000" placeholder="eyJhbGciOiJSUzI1NiIs…"></textarea>
+            <small>The provider token is exchanged once and is never stored by this page.</small>
           </label>
-          <button class="button button-primary button-wide" type="submit">Continue</button>
+          <button class="button button-primary button-wide" type="submit">Verify and continue</button>
           <p id="login-message" class="form-message" role="alert"></p>
         </form>
       </section>
