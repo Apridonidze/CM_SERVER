@@ -119,12 +119,27 @@ Request fields:
 
 | Field | Matching stage | Type | Compared with scraped-data fields |
 | --- | --- | --- | --- |
-| `geography` | Hard filter | string array | `hq_country`, `hq_state`, `region`, `metro_area`, `facility_locations` |
+| `geography` | Hard filter | string array | HQ city/state/country, region, metro, facility locations |
 | `categories` | Hard filter | string array | `categories`, `subcategories` |
+| `serviceModels` | Hard filter | string array | Private label, tech transfer, reformulation, reverse engineering, custom formulation, fill/finish, turnkey |
+| `processes` | Hard filter | string array | Emulsion, anhydrous, hot/cold process, aerosol, BOV, powder, two-phase, color matching, encapsulation, sheet mask |
+| `otcMonographs` | Hard filter | string array | `otc_monographs_handled` |
 | `otcRequired` | Hard filter | boolean | `does_otc_drug_products`, `otc_monograph_capable` |
 | `moqBands` | Hard filter | string array | `moq_band` |
-| `certifications` | Soft score (weight 40) | string array | `certifications` |
+| `formulaIpOwnership` | Hard filter | string array | `formula_ip_ownership` |
+| `regulatorySupportRequired` | Hard filter | boolean | `offers_regulatory_support` |
+| `warehousing3plRequired` | Hard filter | boolean | `offers_warehousing_3pl` |
+| `emergingBrandsRequired` | Hard filter | boolean | Emerging-brand and indie-friendly fields |
+| `minFacilityCount` | Hard filter | positive integer | `facility_count` |
+| `overseasFacilitiesAllowed` | Hard filter when false | boolean | `has_overseas_facilities` |
+| `certifications` | Soft score (weight 40) | string array | Aggregate and individual GMP, ISO, FDA, MoCRA, organic, clean, cruelty-free, vegan and related certification fields |
 | `formats` | Soft score (weight 35) | string array | `formats` |
+| `testingCapabilities` | Soft score (weight 25) | string array | PET, stability, SPF, compatibility, clinical, analytical and lab capabilities |
+| `sustainability` | Soft score (weight 20) | string array | RSPO/FSC sourcing, PCR/recyclable/refillable packaging and facility ESG fields |
+| `specialties` | Soft score (weight 20) | string array | Actives, natural/organic, clean standards, difficult chemistry and innovation fields |
+| `brandTiers` | Soft score (weight 15) | string array | Indie, masstige, prestige, mass, professional and medical positioning |
+| `channels` | Soft score (weight 15) | string array | DTC, retail, drug, grocery, salon, spa, medical and hospitality channels |
+| `retailerExperience` | Soft score (weight 15) | string array | Retailer compliance and named retailer experience |
 | `requiredAnnualCapacity` | Soft score (weight 25) | positive number | `annual_units_capacity` |
 
 The main product brief also participates in matching. `productName` and
@@ -151,6 +166,22 @@ no positive-score results.
 Field mappings, aliases, weights, and result limits are centralized in
 `src/matching/config.ts`; request and result contracts are in
 `src/matching/types.ts`.
+
+Explicitly classified non-manufacturer entities (brands, ingredient suppliers,
+packaging vendors, distributors, brokers, and agencies) are excluded from
+results. Records classified as contract manufacturers or not yet classified
+remain eligible for detailed matching.
+
+### Certification image OCR
+
+The crawler collects certification image filenames, alt text, titles, and page
+context. Likely certification badges are also sent in batches of at most five
+to Groq vision OCR so pixel-only GMP, ISO, organic, clean, cruelty-free, vegan,
+and similar badges can contribute evidence during normalization. Configure the
+vision model with `CERTIFICATION_OCR_MODEL` (default `qwen/qwen3.6-27b`) or set
+`CERTIFICATION_OCR_ENABLED=false` to disable external image processing. OCR is
+best-effort: an unavailable vision service is logged and does not fail the
+manufacturer scrape.
 
 Normalized manufacturers also contain a versioned `search` object used by
 indexed MongoDB hard-filter queries. Existing scraped documents are backfilled
