@@ -53,6 +53,35 @@ Set a JWT signing secret before starting the server:
 JWT_SECRET=replace-with-a-long-random-secret npm run dev
 ```
 
+## Verification and CI
+
+Run unit tests and compile the production TypeScript sources with:
+
+```bash
+npm run check
+```
+
+The API integration suite uses real MongoDB and Redis instances. It deliberately
+refuses to start unless `INTEGRATION_TEST=true`, the MongoDB database name
+contains `test`, and Redis database `15` is selected:
+
+```bash
+INTEGRATION_TEST=true \
+MONGO_URI=mongodb://127.0.0.1:27017 \
+MONGO_DB_NAME=sourcematch_local_test \
+REDIS_HOST=127.0.0.1 REDIS_PORT=6379 REDIS_DB=15 \
+npm run test:integration
+```
+
+Integration coverage exercises authentication, permissions, tenant-isolated
+requirements, BullMQ submission, and immediate session revocation through the
+real HTTP API. Test records, queue jobs, and Redis keys are removed afterward.
+
+GitHub Actions runs unit tests, the TypeScript build, the integration suite with
+MongoDB 8 and Redis 7 service containers, `npm audit` at high severity, and a
+complete production Docker image build. Workflow permissions are read-only and
+concurrent runs on an outdated branch revision are cancelled.
+
 ## Authentication API
 
 ### `POST /auth/exchange`

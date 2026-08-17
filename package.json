@@ -8,7 +8,10 @@
     "dev:api": "tsx watch src/api.ts",
     "dev:workers": "tsx watch src/worker.ts",
     "build": "tsc",
-    "test": "tsx --test test/**/*.test.ts",
+    "test": "tsx --test test/*.test.ts",
+    "test:integration": "tsx --test test/integration/*.test.ts",
+    "test:typecheck": "tsc --ignoreConfig --noEmit --types node --module nodenext --moduleResolution nodenext --target esnext --strict --skipLibCheck src/types/express.d.ts test/*.test.ts test/integration/*.test.ts",
+    "check": "npm test && npm run test:typecheck && npm run build",
     "start": "node dist/server.js",
     "start:api": "node dist/api.js",
     "start:workers": "node dist/worker.js"
