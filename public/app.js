@@ -31,6 +31,108 @@ const today = new Date();
 deliveryDateInput.min = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
   String(today.getDate()).padStart(2, "0")].join("-");
 
+function enhanceMultiSelect(select) {
+  select.classList.add("native-multiselect");
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
+
+  const widget = document.createElement("div");
+  widget.className = "multi-select";
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "multi-select-trigger";
+  trigger.setAttribute("aria-expanded", "false");
+  const menu = document.createElement("div");
+  menu.className = "multi-select-menu";
+  menu.hidden = true;
+  const chips = document.createElement("div");
+  chips.className = "multi-select-chips";
+  chips.setAttribute("aria-live", "polite");
+  const checkboxes = new Map();
+
+  for (const child of select.children) {
+    if (child.tagName === "OPTGROUP") {
+      const heading = document.createElement("span");
+      heading.className = "multi-select-group";
+      heading.textContent = child.label;
+      menu.append(heading);
+    }
+    const options = child.tagName === "OPTGROUP" ? child.children : [child];
+    for (const option of options) {
+      if (option.tagName !== "OPTION") continue;
+      const row = document.createElement("label");
+      row.className = "multi-select-option";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = option.selected;
+      checkbox.addEventListener("change", () => {
+        option.selected = checkbox.checked;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        update();
+      });
+      const text = document.createElement("span");
+      text.textContent = option.textContent;
+      row.append(checkbox, text);
+      menu.append(row);
+      checkboxes.set(option, checkbox);
+    }
+  }
+
+  function update() {
+    const selected = [...select.selectedOptions];
+    trigger.textContent = selected.length === 0
+      ? "Choose options"
+      : `${selected.length} selected`;
+    trigger.classList.toggle("has-selection", selected.length > 0);
+    chips.replaceChildren(...selected.map((option) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "multi-select-chip";
+      chip.textContent = `${option.textContent} ×`;
+      chip.setAttribute("aria-label", `Remove ${option.textContent}`);
+      chip.addEventListener("click", (event) => {
+        event.stopPropagation();
+        option.selected = false;
+        checkboxes.get(option).checked = false;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        update();
+      });
+      return chip;
+    }));
+  }
+
+  function close() {
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+  }
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const opening = menu.hidden;
+    document.querySelectorAll(".multi-select-menu").forEach((candidate) => { candidate.hidden = true; });
+    document.querySelectorAll(".multi-select-trigger").forEach((candidate) => candidate.setAttribute("aria-expanded", "false"));
+    menu.hidden = !opening;
+    trigger.setAttribute("aria-expanded", String(opening));
+  });
+  widget.addEventListener("click", (event) => event.stopPropagation());
+  widget.append(trigger, menu, chips);
+  select.insertAdjacentElement("afterend", widget);
+  select.form?.addEventListener("reset", () => setTimeout(() => {
+    for (const [option, checkbox] of checkboxes) checkbox.checked = option.selected;
+    update();
+    close();
+  }));
+  update();
+}
+
+document.querySelectorAll("select[multiple]").forEach(enhanceMultiSelect);
+document.addEventListener("click", () => {
+  document.querySelectorAll(".multi-select-menu").forEach((menu) => { menu.hidden = true; });
+  document.querySelectorAll(".multi-select-trigger").forEach((trigger) => trigger.setAttribute("aria-expanded", "false"));
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") document.body.click();
+});
+
 const views = {
   login: document.querySelector("#login-view"),
   requirements: document.querySelector("#requirements-view"),
