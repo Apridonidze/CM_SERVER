@@ -157,12 +157,19 @@ shown in the match reasons and does not silently count as either a pass or a
 failure. Soft-score weights are normalized over only the factors for which both
 a requirement and manufacturer evidence are available.
 
-Hard filters remove manufacturers that do not meet a supplied criterion. Soft
-criteria score the remaining manufacturers by weighted overlap or capacity fit.
-Manufacturers whose final score is `0%` are excluded from matching results and
-are not included in the saved requirement match count. Matching storage also
-enforces this rule and removes a requirement's `matching` document when it has
-no positive-score results.
+Hard filters determine eligibility; passing them is never presented as a
+perfect fit. `eligibility.status` reports the gate separately from `fitScore`.
+When no soft factor can be evaluated, `fitScore` is `null` and the UI shows
+`Eligible` instead of `100%`. Soft criteria score the remaining manufacturers
+by weighted overlap or capacity fit. A scored manufacturer whose fit is `0%`
+is excluded, while an eligible unscored manufacturer remains visible.
+
+Each match also includes `evidenceConfidence` (0–100), freshness status and
+last-confirmed date, plus criterion-level evaluations. Criterion states are
+`confirmed`, `missing`, `contradictory`, or `inferred`, allowing clients to
+distinguish verified compatibility from absent or model-inferred evidence.
+The result-set-level `hardFilterPassedCount` and `ineligibleCount` report the
+eligibility outcome across every evaluated candidate.
 Field mappings, aliases, weights, and result limits are centralized in
 `src/matching/config.ts`; request and result contracts are in
 `src/matching/types.ts`.
@@ -184,10 +191,13 @@ best-effort: an unavailable vision service is logged and does not fail the
 manufacturer scrape.
 
 Normalized manufacturers also contain a versioned `search` object used by
-indexed MongoDB hard-filter queries. Existing scraped documents are backfilled
-in small batches at startup, while newly scraped documents receive these fields
-before being stored. Node.js only performs detailed validation and soft scoring
-on the reduced candidate set.
+indexed MongoDB hard-filter and product-relevance queries. Existing scraped
+documents are backfilled in small batches at startup, while newly scraped
+documents receive these fields before being stored. Candidate selection ranks
+normalized product-term overlap first, then scrape freshness, then stable ID;
+it is therefore deterministic rather than dependent on MongoDB's natural
+ordering. Results report `candidateCount` and `retrievalTruncated` whenever the
+configured evaluation cap reduces the candidate set.
 
 ```bash
 curl -X POST http://localhost:8080/requirements \

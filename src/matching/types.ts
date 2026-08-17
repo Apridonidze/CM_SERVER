@@ -111,6 +111,7 @@ export interface MatchingResult {
   candidateCount: number;
   retrievalTruncated: boolean;
   hardFilterPassedCount: number;
+  ineligibleCount: number;
 }
 
 export interface MatchingDocument {
@@ -131,6 +132,7 @@ export interface MatchingDocument {
   candidateCount: number;
   retrievalTruncated: boolean;
   hardFilterPassedCount: number;
+  ineligibleCount: number;
   createdAt: Date;
   updatedAt: Date;
 }

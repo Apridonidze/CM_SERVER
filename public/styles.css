@@ -92,11 +92,27 @@ small { color: var(--muted); font-weight: 450; }
 .manufacturer { display: grid; grid-template-columns: 76px 1fr auto; gap: 18px; padding: 24px 28px; border-bottom: 1px solid var(--line); }
 .manufacturer:last-child { border-bottom: 0; }
 .score { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; border: 5px solid var(--green-soft); color: var(--green); font-weight: 850; }
+.score-eligible { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
 .manufacturer h3 { margin: 1px 0 8px; font-size: 17px; }
 .manufacturer a { color: var(--green); font-size: 13px; font-weight: 700; text-decoration: none; }
 .manufacturer a:hover { text-decoration: underline; }
 .reasons { margin: 13px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; list-style: none; }
 .reasons li { padding: 5px 8px; border-radius: 6px; background: #f0f3ef; color: #556159; font-size: 11px; }
+.trust-summary { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.trust-summary span { padding: 5px 8px; border-radius: 999px; background: #edf2ee; color: #48564d; font-size: 11px; font-weight: 700; }
+.trust-summary .freshness-fresh { color: var(--green); background: var(--green-soft); }
+.trust-summary .freshness-aging { color: #7a581b; background: #f7efd9; }
+.trust-summary .freshness-stale { color: var(--danger); background: #f8e9e7; }
+.criteria-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.criteria-details summary { color: var(--green); cursor: pointer; font-size: 12px; font-weight: 750; }
+.criteria-details ul { display: grid; gap: 9px; list-style: none; margin: 12px 0 0; padding: 0; }
+.criteria-details li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; }
+.criteria-details li div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.criterion-status { padding: 4px 7px; border-radius: 6px; text-align: center; text-transform: uppercase; font-size: 9px; font-weight: 850; letter-spacing: .05em; }
+.status-confirmed { color: var(--green); background: var(--green-soft); }
+.status-inferred { color: #665021; background: #f7efd9; }
+.status-missing { color: #626b65; background: #edf0ee; }
+.status-contradictory { color: var(--danger); background: #f8e9e7; }
 .rank { color: var(--muted); font-size: 12px; font-weight: 750; }
 .unmatched-section { margin-top: 52px; }
 .subsection-heading { margin-bottom: 20px; }

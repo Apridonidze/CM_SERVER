@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ObjectId } from "mongodb";
-import { matchManufacturer } from "../src/matching/matcher.js";
+import type { Db } from "mongodb";
+import { findMatchingManufacturers, matchManufacturer } from "../src/matching/matcher.js";
+import { productSearchTerms } from "../src/matching/searchFields.js";
 import type { ManufacturerDocument, MatchableRequirement } from "../src/matching/types.js";
 
 function manufacturer(values: Record<string, unknown>): ManufacturerDocument {
@@ -187,4 +189,26 @@ test("match trust metadata distinguishes confirmed, missing, contradictory, infe
   assert.ok(result.criteria.some((item) => item.status === "contradictory"));
   assert.ok(result.criteria.some((item) => item.status === "missing"));
   assert.ok(result.evidenceConfidence >= 0 && result.evidenceConfidence <= 100);
+});
+
+test("candidate retrieval uses normalized product terms and deterministic relevance ordering", async () => {
+  let pipeline: Record<string, unknown>[] = [];
+  const candidate = manufacturer({ categories: ["suncare"], formats: ["lotion"], search: { productTerms: ["suncare", "lotion"] } });
+  const database = {
+    collection() {
+      return {
+        aggregate(value: Record<string, unknown>[]) {
+          pipeline = value;
+          return { toArray: async () => [{ candidates: [candidate], total: [{ count: 1 }] }] };
+        },
+      };
+    },
+  } as unknown as Db;
+
+  const result = await findMatchingManufacturers(database, { productName: "SPF lotions", quantity: 1_000 });
+
+  assert.deepEqual(productSearchTerms("SPF lotions"), ["suncare", "lotion"]);
+  assert.deepEqual(pipeline[2], { $sort: { _retrievalScore: -1, scrapedAt: -1, _id: 1 } });
+  assert.equal(result.candidateCount, 1);
+  assert.equal(result.retrievalTruncated, false);
 });

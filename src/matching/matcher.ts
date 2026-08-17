@@ -399,5 +399,6 @@ export async function findMatchingManufacturers(
     candidateCount,
     retrievalTruncated: candidateCount > manufacturers.length,
     hardFilterPassedCount: passed.length,
+    ineligibleCount: manufacturers.length - passed.length,
   };
 }

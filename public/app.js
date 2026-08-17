@@ -222,20 +222,39 @@ function renderMatches(records) {
     const created = new Date(record.createdAt).toLocaleString();
     const manufacturers = record.matches.map((match, index) => {
       const website = safeWebsite(match.website);
+      const hasFitScore = Object.prototype.hasOwnProperty.call(match, "fitScore");
+      const fitScore = hasFitScore ? match.fitScore : match.percentage;
+      const scoreLabel = fitScore === null ? "Eligible" : `${fitScore}%`;
+      const confidence = Number.isFinite(match.evidenceConfidence) ? `${match.evidenceConfidence}% evidence` : "Evidence not rated";
+      const freshness = match.freshness?.status || "unknown";
+      const confirmedAt = match.freshness?.lastConfirmedAt
+        ? ` · checked ${new Date(match.freshness.lastConfirmedAt).toLocaleDateString()}` : "";
+      const criteria = Array.isArray(match.criteria) ? match.criteria : [];
       return `
       <article class="manufacturer">
-        <div class="score">${escapeHtml(match.percentage)}%</div>
+        <div class="score ${fitScore === null ? "score-eligible" : ""}">${escapeHtml(scoreLabel)}</div>
         <div>
           <h3>${escapeHtml(match.companyName)}</h3>
           ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
+          <div class="trust-summary">
+            <span>${escapeHtml(confidence)}</span>
+            <span class="freshness freshness-${escapeHtml(freshness)}">${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
+          </div>
           <ul class="reasons">${match.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+          ${criteria.length ? `<details class="criteria-details">
+            <summary>Review ${criteria.length} evaluated criteria</summary>
+            <ul>${criteria.map((criterion) => `<li>
+              <span class="criterion-status status-${escapeHtml(criterion.status)}">${escapeHtml(criterion.status)}</span>
+              <div><b>${escapeHtml(criterion.label)}</b><small>${escapeHtml(criterion.detail)}</small></div>
+            </li>`).join("")}</ul>
+          </details>` : ""}
         </div>
         <span class="rank">#${index + 1}</span>
       </article>`;
     }).join("");
     return `<section class="match-group">
       <header class="match-group-header">
-        <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated</p></div>
+        <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated · ${escapeHtml(record.hardFilterPassedCount ?? record.matches.length)} eligible${Number.isFinite(record.ineligibleCount) ? ` · ${escapeHtml(record.ineligibleCount)} ineligible` : ""}${record.retrievalTruncated ? ` · relevance-ranked from ${escapeHtml(record.candidateCount)} candidates` : ""}</p></div>
         <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
       </header>
       <div class="manufacturer-list">${manufacturers}</div>

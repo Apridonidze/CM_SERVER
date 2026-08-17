@@ -57,6 +57,7 @@ export async function saveMatchingResult(
         candidateCount: matching.candidateCount,
         retrievalTruncated: matching.retrievalTruncated,
         hardFilterPassedCount: matching.hardFilterPassedCount,
+        ineligibleCount: matching.ineligibleCount,
         updatedAt: now,
       },
       $setOnInsert: { requirementId, createdAt: now },
