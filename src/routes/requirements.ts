@@ -129,6 +129,15 @@ requirementsRouter.post("/", validateJwt, requirePermission("requirements:write"
       return;
     }
     requiredByDate = new Date(requiredBy);
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
+    if (requiredByDate < todayUtc) {
+      res.status(400).json({
+        success: false,
+        error: { type: "INVALID_REQUEST", message: 'Field "requiredBy" must be today or a future date' },
+      });
+      return;
+    }
   }
 
   let matchingCriteria: MatchingCriteria | undefined;

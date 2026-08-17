@@ -26,6 +26,10 @@ function apiBaseUrl() {
 const API_BASE_URL = apiBaseUrl();
 document.querySelector("#google-login").href = `${API_BASE_URL}/auth/oauth/google/start`;
 document.querySelector("#github-login").href = `${API_BASE_URL}/auth/oauth/github/start`;
+const deliveryDateInput = document.querySelector('input[name="requiredBy"]');
+const today = new Date();
+deliveryDateInput.min = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
+  String(today.getDate()).padStart(2, "0")].join("-");
 
 const views = {
   login: document.querySelector("#login-view"),
@@ -179,6 +183,7 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
     productName: values.productName,
     quantity: Number(values.quantity),
     ...(values.unit ? { unit: values.unit } : {}),
+    requiredBy: values.requiredBy,
     ...(values.description ? { description: values.description } : {}),
     ...(Object.keys(matchingCriteria).length ? { matchingCriteria } : {}),
   };
@@ -245,7 +250,7 @@ function renderMatches(records) {
     }).join("");
     return `<section class="match-group">
       <header class="match-group-header">
-        <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated · ${escapeHtml(record.hardFilterPassedCount ?? record.matches.length)} eligible${Number.isFinite(record.ineligibleCount) ? ` · ${escapeHtml(record.ineligibleCount)} ineligible` : ""}${record.retrievalTruncated ? ` · relevance-ranked from ${escapeHtml(record.candidateCount)} candidates` : ""}</p></div>
+        <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units${record.requiredBy ? ` · delivery ${escapeHtml(displayDate(record.requiredBy))}` : ""} · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated · ${escapeHtml(record.hardFilterPassedCount ?? record.matches.length)} eligible${Number.isFinite(record.ineligibleCount) ? ` · ${escapeHtml(record.ineligibleCount)} ineligible` : ""}${record.retrievalTruncated ? ` · relevance-ranked from ${escapeHtml(record.candidateCount)} candidates` : ""}</p></div>
         <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
       </header>
       <div class="manufacturer-list">${manufacturers}</div>
@@ -260,6 +265,13 @@ function displayValue(value) {
   return value ?? "";
 }
 
+function displayDate(value) {
+  if (!value) return undefined;
+  const dateOnly = String(value).slice(0, 10);
+  const date = new Date(`${dateOnly}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? dateOnly : date.toLocaleDateString();
+}
+
 function renderUnmatchedRequirements(requirements) {
   const section = document.querySelector("#unmatched-section");
   const list = document.querySelector("#unmatched-list");
@@ -271,6 +283,7 @@ function renderUnmatchedRequirements(requirements) {
     const criteria = requirement.matchingCriteria || {};
     const parameters = [
       ["Quantity", `${requirement.quantity}${requirement.unit ? ` ${requirement.unit}` : ""}`],
+      ["Requested delivery", displayDate(requirement.requiredBy)],
       ["Description", requirement.description],
       ["Geography", criteria.geography],
       ["Categories", criteria.categories],

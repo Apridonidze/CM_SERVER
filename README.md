@@ -217,7 +217,7 @@ Request fields:
 | `specifications` | No | object | Product-specific properties |
 | `targetPrice` | No | non-negative number | Desired price |
 | `currency` | No | three-letter string | Currency code such as `USD` |
-| `requiredBy` | No | date string | Desired delivery date |
+| `requiredBy` | No | date string | Requested delivery/need-by date; must be today or later |
 | `matchingCriteria` | No | object | Hard-filter and soft-scoring preferences described below |
 
 `matchingCriteria` supports:
