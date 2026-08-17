@@ -26,6 +26,14 @@ export const matchingConfig: MatchingConfig = {
     "tech transfer": "tech transfer",
     "custom formulation": "custom formulation",
     bov: "bag on valve",
+    pet: "preservative efficacy testing",
+    "challenge testing": "preservative efficacy testing",
+    pcr: "pcr packaging options",
+    botanical: "natural organic experience",
+    organic: "usda organic",
+    tga: "tga gmp",
+    "powder capability pressed": "pressed powder",
+    "powder capability loose": "loose powder",
   },
   hardFilters: [
     {
