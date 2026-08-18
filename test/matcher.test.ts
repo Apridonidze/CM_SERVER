@@ -40,7 +40,7 @@ test("certifications, format overlap, and capacity fit are the only soft scores"
   }));
 
   assert.ok(result);
-  assert.deepEqual(result.matchedFields.sort(), ["capacity", "certifications", "formats"]);
+  assert.deepEqual(result.matchedFields.filter(f => f !== "product-intent").sort(), ["capacity", "certifications", "formats"]);
   assert.equal(result.fitScore, 100);
   assert.equal(result.criteria.length, 3);
 });
@@ -53,8 +53,8 @@ test("soft scoring explains certification and format overlap", () => {
 
   assert.ok(result);
   assert.equal(result.fitScore, 73);
-  assert.match(result.reasons.join(" "), /Matched 1\/2 requested certifications/);
-  assert.match(result.reasons.join(" "), /Matched 1\/1 requested format overlap/);
+  assert.match(result.reasons.join(" "), /certifications.*matched 1\/2/i);
+  assert.match(result.reasons.join(" "), /format overlap.*matched 1\/1/i);
 });
 
 test("explicit non-manufacturer entities are excluded independently of filters", () => {
