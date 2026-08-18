@@ -257,9 +257,10 @@ Soft-score weights are normalized over only the requested factors.
 Hard filters determine eligibility; passing them is never presented as a
 perfect fit. `eligibility.status` reports the gate separately from `fitScore`.
 When no soft factor can be evaluated, `fitScore` is `null` and the UI shows
-`Eligible` instead of `100%`. Soft criteria rank all eligible manufacturers by
-weighted overlap or capacity fit; a `0%` soft score does not make a manufacturer
-ineligible.
+`Eligible` instead of `100%`. Soft criteria rank eligible manufacturers by
+weighted overlap or capacity fit. Manufacturers with an evaluated `0%` soft
+score are omitted from API results and persistence; eligible manufacturers with
+no applicable soft score remain visible as `Eligible`.
 
 Each match also includes `evidenceConfidence` (0–100), freshness status and
 last-confirmed date, plus criterion-level evaluations. Criterion states are

@@ -110,3 +110,18 @@ test("candidate retrieval uses only hard filters and deterministic freshness ord
   assert.equal(result.candidateCount, 1);
   assert.equal(result.retrievalTruncated, false);
 });
+
+test("zero-percent soft matches are excluded from ranked results", async () => {
+  const candidate = manufacturer({ certifications: ["GMP"], formats: ["serum"] });
+  const database = { collection: () => ({
+    aggregate: () => ({ toArray: async () => [{ candidates: [candidate], total: [{ count: 1 }] }] }),
+  }) } as unknown as Db;
+
+  const result = await findMatchingManufacturers(database, {
+    productName: "face cream", quantity: 1_000,
+    matchingCriteria: { certifications: ["ISO 22716"], formats: ["cream"] },
+  });
+
+  assert.equal(result.hardFilterPassedCount, 1);
+  assert.equal(result.matches.length, 0);
+});

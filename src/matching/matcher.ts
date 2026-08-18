@@ -268,6 +268,7 @@ export async function findMatchingManufacturers(
     return match ? [match] : [];
   });
   const matches = passed
+    .filter((match) => match.fitScore === null || match.fitScore > 0)
     .sort((left, right) => (right.fitScore ?? -1) - (left.fitScore ?? -1) ||
       right.evidenceConfidence - left.evidenceConfidence || left.companyName.localeCompare(right.companyName))
     .slice(0, matchingConfig.resultLimit);
