@@ -88,6 +88,113 @@ MongoDB 8 and Redis 7 service containers, `npm audit` at high severity, and a
 complete production Docker image build. Workflow permissions are read-only and
 concurrent runs on an outdated branch revision are cancelled.
 
+## 1. Manufacturer Data Scraping
+
+**Manufacturer Website** -> **Web Scraper** -> **Raw Website Data** -> **Normalization** -> **Structured Manufacturer Profile** -> **MongoDB**
+
+* **Responsible Crawling** — Respects `robots.txt`, discovers sitemaps, and caches crawl rules.
+* **Adaptive Scraping** — Uses fast HTTP requests first and browser rendering only when necessary.
+* **Handling Hidden HTML Text** — After visiting manufacturer webpages, the scraper waits briefly for late-rendered content and scans raw HTML/navigation structures (including dropdown menus) for capability evidence.
+* **Smart Retries** — Handles temporary failures and rate limits automatically.
+* **Rate-Limit Recovery** — Defers throttled websites and retries them later.
+* **Crash Recovery** — Restores scraping jobs interrupted by worker crashes.
+
+**BullMQ + Redis** manage background jobs and allow multiple workers to process tasks concurrently.
+
+---
+
+## 2. Data Normalization
+
+**Raw Website Data** -> **Parsed Data** -> **AI Normalized Data** -> **MongoDB**
+
+Additional processing improves data quality:
+
+* **Smart Normalization** — Learns synonyms so different manufacturer wording maps to the same capabilities.
+* **Social Enrichment** — Uses manufacturer social profiles to fill missing company data.
+* **Data Cleanup** — Removes values such as `unknown`, `n/a`, and `not provided`.
+* **Certification Detection** — Extracts certifications and relevant information from images.
+
+---
+
+## 3. Manufacturer Matching
+
+**User Requirement** -> **Matching Queue** -> **Filter Manufacturers** -> **Score Candidates** -> **Rank Best Matches** -> **Store Results + Notify User**
+
+**BullMQ + Redis** manage background jobs and allow multiple workers to process tasks concurrently.
+
+### Hard Filters
+
+Manufacturers that do not meet essential requirements are removed based on:
+* Geography
+* Product category
+* OTC capability
+* Minimum order quantity
+
+### Soft Scoring
+
+Remaining manufacturers are ranked based on:
+* Certifications
+* Manufacturing formats
+* Production capacity
+* Product capabilities
+* Overall compatibility
+
+---
+
+## 5. Automatic Rematching
+
+**New Manufacturer Data** -> **Rematching Engine** -> **Existing Requirements Checked** -> **New Match Found** -> **User Notification**
+
+---
+
+## 6. Notifications
+
+The notification system includes:
+* **New Match Alerts** — Notifies users when new relevant manufacturers are found.
+* **Idempotent Notifications** — Prevents duplicate alerts for the same user, requirement, and manufacturer.
+* **Unread Counts** — Tracks unseen notifications.
+* **Mark as Read State** — Supports read-state tracking for notifications.
+* **Mark All as Read** — Quickly clears unread notifications.
+
+---
+
+## 7. Performance & Reliability
+
+* **Cursor Pagination** — Efficiently loads large datasets without expensive page offsets.
+* **Health Monitoring** — Verifies MongoDB and Redis availability before the service is considered ready.
+* **Queue-Based Processing** — Heavy operations do not block API requests.
+* **Independent Scaling** — Scraping, matching, and API infrastructure can scale separately.
+* **Failure Recovery** — Interrupted and rate-limited jobs are automatically recovered.
+
+---
+
+## 8. Security & API Protection
+
+SourceMatch includes multiple security layers:
+
+* **JWT Authentication** — Secure user sessions with individually revocable tokens.
+* **Google & GitHub OAuth** — Secure external authentication.
+* **Permission-Based Access** — Protects routes based on user permissions.
+* **Redis Rate Limiting** — Prevents excessive API usage.
+* **Request-Size Protection** — Rejects oversized API payloads before they can affect the service.
+* **Consistent API Errors** — Returns a stable JSON error format across the backend.
+* **Secure Password Hashing** — Protects stored credentials.
+* **Login Protection** — Temporarily locks accounts after repeated failed attempts.
+* **Secure Password Recovery** — Uses one-time expiring reset tokens.
+* **CORS Protection** — Restricts access to approved application origins.
+
+---
+
+### API Server
+
+Handles:
+
+* Authentication
+* Requirements
+* Manufacturer data
+* Match results
+* Notifications
+
 ## Authentication API
 
 ### Username and password
@@ -97,24 +204,45 @@ Create an account with `POST /auth/signup`:
 ```bash
 curl -X POST http://localhost:8080/auth/signup \
   -H "Content-Type: application/json" \
-  -d '{"username":"example-user","email":"user@example.com","password":"a-long-unique-password"}'
+  -d '{"username":"Example User","email":"user@example.com","password":"a-long-unique-password"}'
 ```
 
-The username must be 3–50 characters and may contain letters, numbers, `.`,
-`_`, and `-`. Passwords must be 12–128 characters. Passwords are salted and
-hashed with scrypt and are never returned or stored as plaintext. Email is
-optional for password accounts and is not treated as verified.
+The username must be 3–50 characters and may contain letters, numbers, spaces,
+`.`, `_`, and `-`. Passwords must be 12–128 characters. Passwords are salted
+and hashed with scrypt and are never returned or stored as plaintext. Email is
+required for password accounts and is not treated as verified.
 
 Log in with `POST /auth/login`:
 
 ```bash
 curl -X POST http://localhost:8080/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"example-user","password":"a-long-unique-password"}'
+  -d '{"email":"user@example.com","password":"a-long-unique-password"}'
 ```
 
 Login failures use a generic response to avoid revealing whether an account
 exists. Five failed attempts temporarily lock password login for that account.
+
+### Password recovery
+
+Request a password-reset link with `POST /auth/password-reset/request`:
+
+```bash
+curl -X POST http://localhost:8080/auth/password-reset/request \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com"}'
+```
+
+Complete the password reset with `POST /auth/password-reset/complete`:
+
+```bash
+curl -X POST http://localhost:8080/auth/password-reset/complete \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","token":"RESET_TOKEN","password":"new-long-unique-password"}'
+```
+
+Reset tokens are one-time-use and time-limited. A successful reset revokes all
+active sessions for that user.
 
 ### Google and GitHub OAuth
 
@@ -447,6 +575,53 @@ links receive priority over generic sitemap pages, are supplied to normalization
 as capability evidence, and are stored in `scraped-data` as
 `capabilityNavigationLinks`. Generic navigation actions such as Contact,
 Careers, Learn More, and Schedule a Call are excluded from capability evidence.
+
+## API reference (quick)
+
+All protected endpoints require:
+
+```text
+Authorization: Bearer JWT_TOKEN
+```
+
+### Auth
+
+* `POST /auth/signup`
+* `POST /auth/login`
+* `POST /auth/password-reset/request`
+* `POST /auth/password-reset/complete`
+* `POST /auth/exchange`
+* `GET /auth/oauth/google/start`
+* `GET /auth/oauth/github/start`
+* `GET /auth/oauth/:provider/callback`
+* `POST /auth/oauth/complete`
+* `GET /auth/me`
+* `POST /auth/logout`
+* `POST /auth/logout-all`
+
+### Requirements and matching
+
+* `POST /requirements`
+* `GET /requirements?limit=50&before=<cursor>`
+* `PATCH /requirements/:id`
+* `DELETE /requirements/:id`
+* `GET /matching?limit=50&before=<cursor>`
+
+### Manufacturer data and scraping
+
+* `POST /url?url=<encoded-url>`
+* `GET /scraped-data?limit=50&before=<cursor>`
+* `GET /scraped-data/:id/summary`
+
+### Notifications
+
+* `GET /notifications`
+* `POST /notifications/read-all`
+
+### Health
+
+* `GET /health/live`
+* `GET /health/ready`
 
 ## Start with Docker
 
