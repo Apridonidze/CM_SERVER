@@ -63,6 +63,10 @@ export interface ManufacturerMatch {
   manufacturerId: string;
   companyName: string;
   website?: string;
+  matchExplanation: {
+    headline: string;
+    detail: string;
+  };
   eligibility: {
     status: "eligible";
     confirmedCriteria: number;

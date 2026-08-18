@@ -53,6 +53,8 @@ test("soft scoring explains certification and format overlap", () => {
 
   assert.ok(result);
   assert.equal(result.fitScore, 80);
+  assert.match(result.matchExplanation.headline, /strong|moderate/i);
+  assert.match(result.matchExplanation.detail, /certifications|format overlap/i);
   assert.match(result.reasons.join(" "), /certifications.*matched 1\/2/i);
   assert.match(result.reasons.join(" "), /format overlap.*matched 1\/1/i);
 });

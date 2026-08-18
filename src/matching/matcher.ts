@@ -113,6 +113,73 @@ function positiveEvidenceStatus(manufacturer: ManufacturerDocument): "confirmed"
   return status.some((value) => value.includes("infer")) ? "inferred" : "confirmed";
 }
 
+function labelizeField(field: string): string {
+  return {
+    geography: "geography",
+    categories: "category",
+    otc: "OTC capability",
+    moq: "MOQ band",
+    certifications: "certifications",
+    formats: "format overlap",
+    capacity: "capacity fit",
+    "product-intent": "product intent",
+  }[field] ?? field;
+}
+
+function buildMatchExplanation(params: {
+  fitScore: number | null;
+  scoreMode: string;
+  matchedFields: string[];
+  criteria: Array<{ key: string; label: string; kind: "eligibility" | "fit"; status: "confirmed" | "missing" | "contradictory" | "inferred"; detail: string }>;
+  noExplicitCriteria: boolean;
+  noFitPreferences: boolean;
+  allRequestedSoftMissed: boolean;
+}): { headline: string; detail: string } {
+  const matchedSoft = params.criteria
+    .filter((criterion) => criterion.kind === "fit" && ["confirmed", "inferred"].includes(criterion.status))
+    .map((criterion) => criterion.label)
+    .slice(0, 3);
+  const matchedHard = params.matchedFields
+    .filter((field) => ["geography", "categories", "otc", "moq"].includes(field))
+    .map(labelizeField)
+    .slice(0, 3);
+
+  if (params.noExplicitCriteria) {
+    return {
+      headline: "Baseline match",
+      detail: "No explicit fit preferences were supplied, so the result is ranked primarily by eligibility and evidence freshness.",
+    };
+  }
+
+  if (params.noFitPreferences) {
+    return {
+      headline: "Auto-pass on fit preferences",
+      detail: `Hard filters passed${matchedHard.length > 0 ? `: ${matchedHard.join(", ")}` : ""}. Omitted soft preferences were auto-passed, so the score reflects eligibility and evidence quality (${params.scoreMode}).`,
+    };
+  }
+
+  if (params.allRequestedSoftMissed) {
+    return {
+      headline: "Requested fit criteria missed",
+      detail: "The manufacturer passed eligibility, but none of the requested soft fit preferences matched, so the score was reduced to zero.",
+    };
+  }
+
+  const topSignals = [...matchedHard, ...matchedSoft].filter(Boolean).slice(0, 3);
+  return {
+    headline: params.fitScore === null
+      ? "Evidence-based eligibility"
+      : params.fitScore >= 80
+        ? "Strong match"
+        : params.fitScore >= 50
+          ? "Moderate match"
+          : "Limited match",
+    detail: topSignals.length > 0
+      ? `Top signals: ${topSignals.join(", ")}. Score mode: ${params.scoreMode}.`
+      : `Score mode: ${params.scoreMode}. Evidence was ranked using the available manufacturer data.`,
+  };
+}
+
 function manufacturerFreshness(manufacturer: ManufacturerDocument): ManufacturerMatch["freshness"] {
   const dates = ["provenance.lastExtractedAt", "provenance.lastCrawledAt", "last_enriched_at", "scrapedAt"]
     .flatMap((path) => flatten(valueAtPath(manufacturer, path)))
@@ -346,10 +413,29 @@ function matchManufacturer(
     reasons.push(`Final score: ${fitScore}% (${scoreMode} scoring mode)`);
   }
 
+  const matchExplanation = buildMatchExplanation({
+    fitScore,
+    scoreMode: fitScore === null
+      ? "eligibility-only"
+      : noExplicitCriteria || noFitPreferences
+        ? "baseline-autopass"
+        : allRequestedSoftMissed
+          ? "weighted-failed"
+          : autoPassWeight > 0
+            ? "weighted-autopass"
+            : (weightedFitScore === null ? "fallback" : "weighted"),
+    matchedFields,
+    criteria,
+    noExplicitCriteria,
+    noFitPreferences,
+    allRequestedSoftMissed,
+  });
+
   return {
     manufacturerId,
     companyName,
     ...(website === undefined ? {} : { website }),
+    matchExplanation,
     eligibility: { status: "eligible", confirmedCriteria: criteria.filter((item) =>
       item.kind === "eligibility" && ["confirmed", "inferred"].includes(item.status)).length },
     fitScore,

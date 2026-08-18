@@ -617,6 +617,7 @@ function renderMatches(records) {
       const freshness = normalizeFreshnessStatus(match.freshness?.status);
       const confirmedAt = match.freshness?.lastConfirmedAt
         ? ` · checked ${new Date(match.freshness.lastConfirmedAt).toLocaleDateString()}` : "";
+      const explanation = match.matchExplanation || {};
       const criteria = Array.isArray(match.criteria) ? match.criteria : [];
       const matchedFields = Array.isArray(match.matchedFields) ? match.matchedFields : [];
       const criterionStatusByKey = new Map(
@@ -717,6 +718,7 @@ function renderMatches(records) {
             ${fitScore === null ? "<span>Score based on evidence (no fit preferences supplied)</span>" : ""}
             <span class="freshness freshness-${escapeHtml(freshness)}">Freshness: ${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
           </div>
+          ${explanation.headline ? `<p class="match-explanation"><b>${escapeHtml(explanation.headline)}</b>${explanation.detail ? `<span>${escapeHtml(explanation.detail)}</span>` : ""}</p>` : ""}
           <details class="reasons-details">
             <summary>Requirement checklist (${matchedFields.length} matched)</summary>
             <ul class="reasons reasons-column">${reasonsListHtml}</ul>

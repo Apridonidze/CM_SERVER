@@ -8,7 +8,8 @@ function match(manufacturerId: string, companyName: string): ManufacturerMatch {
   return {
     manufacturerId, companyName, eligibility: { status: "eligible", confirmedCriteria: 1 },
     fitScore: 80, percentage: 80, evidenceConfidence: 90,
-    freshness: { status: "fresh" }, criteria: [], reasons: [], matchedFields: [],
+    freshness: { status: "fresh" }, matchExplanation: { headline: "Strong match", detail: "Top signals: category." },
+    criteria: [], reasons: [], matchedFields: [],
   };
 }
 
