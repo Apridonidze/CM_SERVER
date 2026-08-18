@@ -52,7 +52,7 @@ test("soft scoring explains certification and format overlap", () => {
   }, manufacturer({ certifications: ["ISO 22716"], formats: ["cream"] }));
 
   assert.ok(result);
-  assert.equal(result.fitScore, 73);
+  assert.equal(result.fitScore, 80);
   assert.match(result.reasons.join(" "), /certifications.*matched 1\/2/i);
   assert.match(result.reasons.join(" "), /format overlap.*matched 1\/1/i);
 });
@@ -63,7 +63,7 @@ test("explicit non-manufacturer entities are excluded independently of filters",
   assert.ok(matchManufacturer(requirement, manufacturer({ entity_type: "contract_manufacturer" })));
 });
 
-test("hard-filter-only eligibility does not fabricate a 100 percent fit", () => {
+test("hard-filter-only eligibility receives auto-pass baseline fit score", () => {
   const result = matchManufacturer(
     { productName: "a", quantity: 1_000, matchingCriteria: { geography: ["United States"] } },
     manufacturer({ hq_country: "United States" }),
@@ -71,8 +71,8 @@ test("hard-filter-only eligibility does not fabricate a 100 percent fit", () => 
 
   assert.ok(result);
   assert.equal(result.eligibility.status, "eligible");
-  assert.equal(result.fitScore, null);
-  assert.equal(result.percentage, 0);
+  assert.equal(result.fitScore, 100);
+  assert.equal(result.percentage, 100);
 });
 
 test("match trust metadata reports inferred, contradictory, and freshness states", () => {

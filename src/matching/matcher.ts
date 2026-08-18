@@ -241,9 +241,12 @@ function matchManufacturer(
     result: scoreSoftFactor(factor, requirement, manufacturer),
   }));
   const softResults = allSoftResults.filter(({ result }) => result.applied);
-  const totalWeight = softResults.reduce((sum, { factor }) => sum + factor.weight, 0);
-  const weightedScore = softResults.reduce((sum, { factor, result }) => sum + factor.weight * result.ratio, 0);
-  const weightedFitScore = totalWeight === 0 ? null : Math.round((weightedScore / totalWeight) * 100);
+  const totalSoftWeight = allSoftResults.reduce((sum, { factor }) => sum + factor.weight, 0);
+  const appliedSoftWeight = softResults.reduce((sum, { factor }) => sum + factor.weight, 0);
+  const weightedAppliedScore = softResults.reduce((sum, { factor, result }) => sum + factor.weight * result.ratio, 0);
+  const autoPassWeight = Math.max(0, totalSoftWeight - appliedSoftWeight);
+  const weightedScore = weightedAppliedScore + autoPassWeight;
+  const weightedFitScore = totalSoftWeight === 0 ? null : Math.round((weightedScore / totalSoftWeight) * 100);
   const intent = productIntentScore(requirement, manufacturer);
 
   for (const { factor, result } of softResults) {
@@ -254,7 +257,7 @@ function matchManufacturer(
     if (!result.applied) reasons.push(`Hard filter auto-pass (${filter.label}): requirement not provided by user`);
   }
   for (const { factor, result } of allSoftResults) {
-    if (!result.applied) reasons.push(`Fit preference auto-pass (${factor.label}): preference not provided by user`);
+    if (!result.applied) reasons.push(`Fit preference auto-pass (${factor.label}): preference not provided by user · weight ${factor.weight}% · contribution ${factor.weight} pts`);
   }
   for (const { result } of allSoftResults) {
     if (!result.applied && result.reason) reasons.push(result.reason);
@@ -301,12 +304,18 @@ function matchManufacturer(
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
   const noExplicitCriteria = appliedHardFilterCount === 0 && softResults.length === 0;
-  const fitScore = noExplicitCriteria
+  const noFitPreferences = softResults.length === 0;
+  const allRequestedSoftMissed = softResults.length > 0 && softResults.every(({ result }) => result.ratio <= 0);
+  const fitScore = allRequestedSoftMissed
+    ? 0
+    : noFitPreferences
     ? 100
     : (weightedFitScore ?? (intent.score > 0 ? intent.score : null));
 
   if (noExplicitCriteria) {
     reasons.push("No hard filters or fit preferences were provided; baseline fit score set to 100%.");
+  } else if (noFitPreferences) {
+    reasons.push("No fit preferences were provided; eligible manufacturer receives auto-pass baseline score of 100%.");
   }
   
   // Add simple unmatched requirements summary at the end
@@ -327,8 +336,12 @@ function matchManufacturer(
   }
   
   if (fitScore !== null) {
-    const scoreMode = noExplicitCriteria
-      ? "baseline"
+    const scoreMode = noExplicitCriteria || noFitPreferences
+      ? "baseline-autopass"
+      : allRequestedSoftMissed
+        ? "weighted-failed"
+        : autoPassWeight > 0
+          ? "weighted-autopass"
       : (weightedFitScore === null ? "fallback" : "weighted");
     reasons.push(`Final score: ${fitScore}% (${scoreMode} scoring mode)`);
   }

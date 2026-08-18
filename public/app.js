@@ -180,6 +180,11 @@ function manufacturerTitle(name, website) {
   return "Unknown manufacturer";
 }
 
+function normalizeFreshnessStatus(value) {
+  const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return ["fresh", "aging", "stale"].includes(normalized) ? normalized : "unknown";
+}
+
 function closeManufacturerDetailsModal() {
   state.viewingManufacturerId = "";
   const modal = document.querySelector("#manufacturer-details-modal");
@@ -609,7 +614,7 @@ function renderMatches(records) {
       const fitScore = hasFitScore ? match.fitScore : match.percentage;
       const scoreLabel = Number.isFinite(fitScore) ? `${fitScore}%` : `${Number(match.evidenceConfidence || 0)}%`;
       const confidence = Number.isFinite(match.evidenceConfidence) ? `${match.evidenceConfidence}% evidence` : "Evidence not rated";
-      const freshness = match.freshness?.status || "unknown";
+      const freshness = normalizeFreshnessStatus(match.freshness?.status);
       const confirmedAt = match.freshness?.lastConfirmedAt
         ? ` · checked ${new Date(match.freshness.lastConfirmedAt).toLocaleDateString()}` : "";
       const criteria = Array.isArray(match.criteria) ? match.criteria : [];
@@ -710,7 +715,7 @@ function renderMatches(records) {
           <div class="trust-summary">
             <span>${escapeHtml(confidence)}</span>
             ${fitScore === null ? "<span>Score based on evidence (no fit preferences supplied)</span>" : ""}
-            <span class="freshness freshness-${escapeHtml(freshness)}">${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
+            <span class="freshness freshness-${escapeHtml(freshness)}">Freshness: ${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
           </div>
           <details class="reasons-details">
             <summary>Requirement checklist (${matchedFields.length} matched)</summary>

@@ -154,6 +154,7 @@ small { color: var(--muted); font-weight: 450; }
 .trust-summary .freshness-fresh { color: var(--green); background: var(--green-soft); }
 .trust-summary .freshness-aging { color: #7a581b; background: #f7efd9; }
 .trust-summary .freshness-stale { color: var(--danger); background: #f8e9e7; }
+.trust-summary .freshness-unknown { color: #5f6975; background: #eef1f4; }
 .criteria-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .criteria-details summary { color: var(--green); cursor: pointer; font-size: 12px; font-weight: 750; }
 .criteria-details ul { display: grid; gap: 9px; list-style: none; margin: 12px 0 0; padding: 0; }
