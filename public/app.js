@@ -522,10 +522,12 @@ function renderMatches(records) {
       const criteria = Array.isArray(match.criteria) ? match.criteria : [];
       const matchedFields = Array.isArray(match.matchedFields) ? match.matchedFields : [];
       
+      // Get requirement data from state
+      const requirement = state.requirementsById.get(requirementId);
+      const reqCriteria = requirement?.matchingCriteria || {};
+      
       // Build detailed criteria breakdown
       const criteriaBreakdown = [];
-      const reqCriteria = record.matchingCriteria || {};
-      
       if (reqCriteria.geography?.length) {
         const matched = matchedFields.includes("geography");
         criteriaBreakdown.push({
