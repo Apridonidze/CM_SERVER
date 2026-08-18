@@ -140,16 +140,25 @@ function applyHardFilter(
 
   if (filter.mode === "required-boolean") {
     const passed = filter.manufacturerPaths.some((path) => flatten(valueAtPath(manufacturer, path)).some(truthy));
-    return { applied: true, passed, ...(passed ? { reason: `Has required ${filter.label}` } : {}) };
+    return {
+      applied: true,
+      passed,
+      reason: passed
+        ? `Hard filter passed (${filter.label}): manufacturer confirms required capability`
+        : `Hard filter failed (${filter.label}): required capability not found`,
+    };
   }
 
   const required = values(requirement, [filter.requirementPath]);
   const available = values(manufacturer, filter.manufacturerPaths);
   const matches = overlap(required, available);
+  const sampledAvailable = available.slice(0, 5).join(", ");
   return {
     applied: true,
     passed: matches.length > 0,
-    ...(matches.length > 0 ? { reason: `Matched ${filter.label}: ${matches.join(", ")}` } : {}),
+    reason: matches.length > 0
+      ? `Hard filter passed (${filter.label}): matched ${matches.join(", ")} (requested: ${required.join(", ")})`
+      : `Hard filter failed (${filter.label}): requested ${required.join(", ")}; manufacturer offers ${sampledAvailable || "no mapped values"}`,
   };
 }
 
@@ -170,9 +179,9 @@ function scoreSoftFactor(
     return {
       applied: true,
       ratio,
-      ...(matches.length > 0
-        ? { reason: `Matched ${matches.length}/${required.length} requested ${factor.label}: ${matches.join(", ")}` }
-        : {}),
+      reason: matches.length > 0
+        ? `Soft score (${factor.label}): matched ${matches.length}/${required.length} requested values (${matches.join(", ")})`
+        : `Soft score (${factor.label}): 0/${required.length} requested values matched`,
     };
   }
 
@@ -184,9 +193,9 @@ function scoreSoftFactor(
     return {
       applied: true,
       ratio,
-      ...(available > 0
-        ? { reason: `Annual capacity ${available.toLocaleString("en-US")} units (${Math.round(ratio * 100)}% fit)` }
-        : {}),
+      reason: available > 0
+        ? `Soft score (${factor.label}): annual capacity ${available.toLocaleString("en-US")} units (${Math.round(ratio * 100)}% fit vs ${required.toLocaleString("en-US")})`
+        : `Soft score (${factor.label}): no annual capacity data published`,
     };
   }
 
@@ -196,9 +205,9 @@ function scoreSoftFactor(
   return {
     applied: true,
     ratio,
-    ...(matches.length > 0
-      ? { reason: `Matched ${matches.length}/${required.length} requested ${factor.label}: ${matches.join(", ")}` }
-      : {}),
+    reason: matches.length > 0
+      ? `Soft score (${factor.label}): matched ${matches.length}/${required.length} requested values (${matches.join(", ")})`
+      : `Soft score (${factor.label}): 0/${required.length} requested values matched`,
   };
 }
 
@@ -216,7 +225,10 @@ function matchManufacturer(
   }));
   if (hardResults.some(({ result }) => result.applied && !result.passed)) return undefined;
 
-  const reasons = hardResults.flatMap(({ result }) => result.reason ? [result.reason] : []);
+  const reasons = [
+    `Eligibility gate passed: ${hardResults.filter(({ result }) => result.applied).length} hard filter${hardResults.filter(({ result }) => result.applied).length === 1 ? "" : "s"}`,
+    ...hardResults.flatMap(({ result }) => result.reason ? [result.reason] : []),
+  ];
   const matchedFields = hardResults.flatMap(({ filter, result }) => result.applied && result.passed ? [filter.key] : []);
   const appliedHardFilterCount = hardResults.filter(({ result }) => result.applied).length;
   const allSoftResults = matchingConfig.softScores.map((factor) => ({
@@ -230,7 +242,7 @@ function matchManufacturer(
   const intent = productIntentScore(requirement, manufacturer);
 
   for (const { factor, result } of softResults) {
-    if (result.reason) reasons.push(result.reason);
+    if (result.reason) reasons.push(`${result.reason} · weight ${factor.weight}% · contribution ${Math.round(result.ratio * factor.weight)} pts`);
     if (result.ratio > 0) matchedFields.push(factor.key);
   }
   for (const { result } of allSoftResults) {
@@ -278,6 +290,7 @@ function matchManufacturer(
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
   const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : evidenceConfidence);
+  reasons.push(`Final score: ${fitScore}% (${weightedFitScore === null ? "fallback" : "weighted"} scoring mode)`);
 
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   return {
