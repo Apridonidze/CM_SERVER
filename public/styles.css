@@ -143,6 +143,10 @@ small { color: var(--muted); font-weight: 450; }
 .reasons li { padding: 5px 8px; border-radius: 6px; background: #f0f3ef; color: #556159; font-size: 11px; }
 .reasons li.reason-matched { color: #0e7a52; background: #e7f7ef; border: 1px solid #b9ebd3; }
 .reasons li.reason-unmatched { color: #b42318; background: #fdecea; border: 1px solid #f4b8b1; }
+.reasons-details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.reasons-details summary { color: var(--green); cursor: pointer; font-size: 12px; font-weight: 750; }
+.reasons.reasons-column { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+.reasons.reasons-column li { font-size: 12px; padding: 7px 10px; }
 .trust-summary { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .trust-summary span { padding: 5px 8px; border-radius: 999px; background: #edf2ee; color: #48564d; font-size: 11px; font-weight: 700; }
 .trust-summary .freshness-fresh { color: var(--green); background: var(--green-soft); }

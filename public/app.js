@@ -663,7 +663,10 @@ function renderMatches(records) {
             ${fitScore === null ? "<span>Score based on evidence (no fit preferences supplied)</span>" : ""}
             <span class="freshness freshness-${escapeHtml(freshness)}">${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
           </div>
-          <ul class="reasons">${reasonsListHtml}</ul>
+          <details class="reasons-details">
+            <summary>Requirement checklist (${matchedFields.length} matched)</summary>
+            <ul class="reasons reasons-column">${reasonsListHtml}</ul>
+          </details>
           ${criteria.length ? `<details class="criteria-details">
             <summary>Review ${criteria.length} evaluated criteria</summary>
             <ul>${criteria.map((criterion) => `<li>
