@@ -165,6 +165,16 @@ small { color: var(--muted); font-weight: 450; }
 .requirement-parameters dt { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .requirement-parameters dd { margin: 5px 0 0; overflow-wrap: anywhere; font-size: 14px; }
 
+.modal { border: 0; padding: 0; background: transparent; width: min(980px, 94vw); }
+.modal::backdrop { background: rgba(14, 26, 19, .45); backdrop-filter: blur(2px); }
+.modal-panel { padding: 24px; max-height: 86vh; overflow-y: auto; margin: 0; }
+.modal-header { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.modal-header h2 { margin: 10px 0 0; font-size: 27px; font-family: Georgia, serif; font-weight: 500; }
+.modal-grid { margin-top: 8px; }
+.modal-actions { margin-top: 14px; position: sticky; bottom: 0; background: white; padding-top: 12px; }
+.match-header-actions { display: flex; align-items: center; gap: 8px; }
+.edit-requirement-button { font-size: 12px; padding: 7px 11px; }
+
 @media (max-width: 800px) {
   .site-header { padding: 0 18px; gap: 12px; }
   .brand > span:last-child { display: none; }
@@ -180,4 +190,6 @@ small { color: var(--muted); font-weight: 450; }
   .manufacturer { grid-template-columns: 64px 1fr; padding: 20px; }
   .requirement-parameters { grid-template-columns: 1fr; padding: 20px; }
   .rank { display: none; }
+  .modal-panel { padding: 18px; }
+  .modal-header h2 { font-size: 22px; }
 }

@@ -10,6 +10,8 @@ function storedUser() {
 const state = {
   token: sessionStorage.getItem("sourcematch_token") || "",
   user: storedUser(),
+  requirementsById: new Map(),
+  editingRequirementId: "",
 };
 let notificationTimer;
 let notificationToastTimer;
@@ -30,9 +32,12 @@ const API_BASE_URL = apiBaseUrl();
 document.querySelector("#google-login").href = `${API_BASE_URL}/auth/oauth/google/start`;
 document.querySelector("#github-login").href = `${API_BASE_URL}/auth/oauth/github/start`;
 const deliveryDateInput = document.querySelector('input[name="requiredBy"]');
+const editDeliveryDateInput = document.querySelector('#edit-requirement-form input[name="requiredBy"]');
 const today = new Date();
-deliveryDateInput.min = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
+const minDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
   String(today.getDate()).padStart(2, "0")].join("-");
+if (deliveryDateInput) deliveryDateInput.min = minDate;
+if (editDeliveryDateInput) editDeliveryDateInput.min = minDate;
 
 function enhanceMultiSelect(select) {
   select.classList.add("native-multiselect");
@@ -124,6 +129,7 @@ function enhanceMultiSelect(select) {
     update();
     close();
   }));
+  select.addEventListener("change", update);
   update();
 }
 
@@ -392,6 +398,85 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
   }
 });
 
+function normalizeRequirementId(value) {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return "";
+  if (typeof value.$oid === "string") return value.$oid;
+  if (typeof value.id === "string") return value.id;
+  return "";
+}
+
+function setDateInputValue(input, value) {
+  if (!input) return;
+  input.value = value ? String(value).slice(0, 10) : "";
+}
+
+function setMultiSelectValues(select, values) {
+  if (!select) return;
+  const selected = new Set(Array.isArray(values) ? values.map((item) => String(item)) : []);
+  [...select.options].forEach((option) => { option.selected = selected.has(option.value) || selected.has(option.textContent); });
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function closeEditRequirementModal() {
+  const modal = document.querySelector("#edit-requirement-modal");
+  if (modal?.open) modal.close();
+  state.editingRequirementId = "";
+}
+
+function openEditRequirementModal(requirement) {
+  const requirementId = normalizeRequirementId(requirement.id);
+  if (!requirementId) return;
+
+  const modal = document.querySelector("#edit-requirement-modal");
+  const form = document.querySelector("#edit-requirement-form");
+  const message = document.querySelector("#edit-requirement-message");
+  if (!modal || !form) return;
+
+  state.editingRequirementId = requirementId;
+  form.productName.value = requirement.productName ?? "";
+  form.quantity.value = requirement.quantity ?? "";
+  form.unit.value = requirement.unit ?? "";
+  setDateInputValue(form.requiredBy, requirement.requiredBy);
+  form.description.value = requirement.description ?? "";
+
+  const criteria = requirement.matchingCriteria ?? {};
+  setMultiSelectValues(form.geography, criteria.geography);
+  setMultiSelectValues(form.categories, criteria.categories);
+  setMultiSelectValues(form.moqBands, criteria.moqBands);
+  setMultiSelectValues(form.certifications, criteria.certifications);
+  setMultiSelectValues(form.formats, criteria.formats);
+  form.requiredAnnualCapacity.value = criteria.requiredAnnualCapacity ? String(criteria.requiredAnnualCapacity) : "";
+  form.otcRequired.checked = criteria.otcRequired === true;
+
+  message.textContent = "";
+  message.classList.remove("success");
+  modal.showModal();
+}
+
+function editPayloadFromForm(form) {
+  const formData = new FormData(form);
+  const matchingCriteria = {
+    geography: selectedList(formData, "geography"),
+    categories: selectedList(formData, "categories"),
+    ...(form.otcRequired.checked ? { otcRequired: true } : {}),
+    moqBands: selectedList(formData, "moqBands"),
+    certifications: selectedList(formData, "certifications"),
+    formats: selectedList(formData, "formats"),
+    requiredAnnualCapacity: optionalNumber(String(formData.get("requiredAnnualCapacity") ?? "")),
+  };
+  Object.keys(matchingCriteria).forEach((key) => matchingCriteria[key] === undefined && delete matchingCriteria[key]);
+
+  return {
+    productName: String(formData.get("productName") ?? "").trim(),
+    quantity: Number(formData.get("quantity")),
+    ...(String(formData.get("unit") ?? "").trim() ? { unit: String(formData.get("unit") ?? "").trim() } : {}),
+    requiredBy: String(formData.get("requiredBy") ?? ""),
+    ...(String(formData.get("description") ?? "").trim() ? { description: String(formData.get("description") ?? "").trim() } : {}),
+    matchingCriteria,
+  };
+}
+
 function renderMatches(records) {
   const list = document.querySelector("#matches-list");
   const status = document.querySelector("#matches-status");
@@ -403,6 +488,7 @@ function renderMatches(records) {
   }
   status.hidden = true;
   list.innerHTML = records.map((record) => {
+    const requirementId = normalizeRequirementId(record.requirementId);
     const created = new Date(record.createdAt).toLocaleString();
     const manufacturers = record.matches.map((match, index) => {
       const website = safeWebsite(match.website);
@@ -439,7 +525,10 @@ function renderMatches(records) {
     return `<section class="match-group">
       <header class="match-group-header">
         <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units${record.requiredBy ? ` · delivery ${escapeHtml(displayDate(record.requiredBy))}` : ""} · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated · ${escapeHtml(record.hardFilterPassedCount ?? record.matches.length)} eligible${Number.isFinite(record.ineligibleCount) ? ` · ${escapeHtml(record.ineligibleCount)} ineligible` : ""}${record.retrievalTruncated ? ` · relevance-ranked from ${escapeHtml(record.candidateCount)} candidates` : ""}</p></div>
-        <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
+        <div class="match-header-actions">
+          ${requirementId ? `<button type="button" class="button button-secondary edit-requirement-button" data-requirement-id="${escapeHtml(requirementId)}" data-source="matching">Edit</button>` : ""}
+          <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
+        </div>
       </header>
       <div class="manufacturer-list">${manufacturers}</div>
     </section>`;
@@ -463,22 +552,11 @@ function displayDate(value) {
 function renderUnmatchedRequirements(requirements) {
   const section = document.querySelector("#unmatched-section");
   const list = document.querySelector("#unmatched-list");
-  const unmatched = requirements.filter((requirement) => {
-    // Show requirements that completed matching with 0 matches
-    const isCompleted = requirement.matchingStatus === "completed";
-    const hasNoMatches = Number(requirement.matchCount ?? 0) === 0;
-    const matches = isCompleted && hasNoMatches;
-    
-    if (!matches) {
-      console.log(`[unmatched filter] ${requirement.productName}: status=${requirement.matchingStatus}, matchCount=${requirement.matchCount}, matches=${matches}`);
-    }
-    
-    return matches;
-  });
+  const unmatched = requirements.filter((requirement) =>
+    requirement.matchingStatus === "completed" && Number(requirement.matchCount ?? 0) === 0,
+  );
 
   section.hidden = unmatched.length === 0;
-  console.log(`[renderUnmatchedRequirements] Found ${unmatched.length} unmatched requirements out of ${requirements.length} total`);
-  
   list.innerHTML = unmatched.map((requirement) => {
     const criteria = requirement.matchingCriteria || {};
     const parameters = [
@@ -497,7 +575,10 @@ function renderUnmatchedRequirements(requirements) {
     return `<article class="match-group unmatched-card">
       <header class="match-group-header">
         <div><h2>${escapeHtml(requirement.productName)}</h2><p>Submitted ${escapeHtml(new Date(requirement.createdAt).toLocaleString())}</p></div>
-        <span class="match-count no-match-count">0 matches</span>
+        <div class="match-header-actions">
+          <button type="button" class="button button-secondary edit-requirement-button" data-requirement-id="${escapeHtml(requirement.id)}" data-source="requirement">Edit</button>
+          <span class="match-count no-match-count">0 matches</span>
+        </div>
       </header>
       <dl class="requirement-parameters">
         ${parameters.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(displayValue(value))}</dd></div>`).join("")}
@@ -512,9 +593,10 @@ async function loadMatches() {
   status.textContent = "Loading matches…";
   try {
     const [matchingData, requirementData] = await Promise.all([api("/matching"), api("/requirements")]);
-    console.log(`[loadMatches] Received ${(requirementData.requirements || []).length} requirements:`, requirementData.requirements);
+    const requirements = requirementData.requirements || [];
+    state.requirementsById = new Map(requirements.map((requirement) => [normalizeRequirementId(requirement.id), requirement]));
     renderMatches(matchingData.matching || []);
-    renderUnmatchedRequirements(requirementData.requirements || []);
+    renderUnmatchedRequirements(requirements);
   } catch (error) {
     status.textContent = error.message;
   }
@@ -522,6 +604,77 @@ async function loadMatches() {
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
 document.querySelector("#refresh-matches").addEventListener("click", loadMatches);
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const editButton = target.closest(".edit-requirement-button");
+  if (!editButton) return;
+
+  const requirementId = editButton.getAttribute("data-requirement-id") || "";
+  if (!requirementId) return;
+
+  const requirement = state.requirementsById.get(requirementId);
+  if (!requirement) {
+    showNotificationToast("Unable to load requirement details for editing.");
+    return;
+  }
+  openEditRequirementModal(requirement);
+});
+
+document.querySelector("#edit-requirement-cancel")?.addEventListener("click", closeEditRequirementModal);
+document.querySelector("#edit-requirement-cancel-top")?.addEventListener("click", closeEditRequirementModal);
+document.querySelector("#edit-requirement-modal")?.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeEditRequirementModal();
+});
+document.querySelector("#edit-requirement-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!(form instanceof HTMLFormElement) || !state.editingRequirementId) return;
+
+  const message = document.querySelector("#edit-requirement-message");
+  const submitButton = document.querySelector("#edit-requirement-submit");
+  const payload = editPayloadFromForm(form);
+
+  if (!payload.productName || !Number.isFinite(payload.quantity) || payload.quantity <= 0 || !payload.requiredBy) {
+    if (message) message.textContent = "Please complete product name, quantity, and requested delivery date.";
+    return;
+  }
+
+  if (submitButton instanceof HTMLButtonElement) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Saving…";
+  }
+  if (message) {
+    message.textContent = "";
+    message.classList.remove("success");
+  }
+
+  try {
+    await api(`/requirements/${state.editingRequirementId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+
+    if (message) {
+      message.textContent = "Requirement updated. Re-matching is running in the background.";
+      message.classList.add("success");
+    }
+    showNotificationToast("Requirement updated. Re-matching started.");
+    setTimeout(() => {
+      closeEditRequirementModal();
+      void loadMatches();
+    }, 450);
+  } catch (error) {
+    if (message) message.textContent = error instanceof Error ? error.message : "Unable to update requirement";
+  } finally {
+    if (submitButton instanceof HTMLButtonElement) {
+      submitButton.disabled = false;
+      submitButton.textContent = "Save and re-match";
+    }
+  }
+});
+
 document.querySelector("#notification-button").addEventListener("click", (event) => {
   event.stopPropagation();
   const panel = document.querySelector("#notification-panel");

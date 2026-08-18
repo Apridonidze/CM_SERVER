@@ -337,6 +337,26 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
     }
   }
 
+  const hasEditableField = [
+    productName,
+    quantity,
+    unit,
+    description,
+    specifications,
+    targetPrice,
+    currency,
+    requiredBy,
+    rawMatchingCriteria,
+  ].some((value) => value !== undefined);
+
+  if (!hasEditableField) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: "Provide at least one field to update" },
+    });
+    return;
+  }
+
   try {
     const database = await getDatabase();
     const id = new ObjectId(requirementId as string);
@@ -366,29 +386,27 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
     if (targetPrice !== undefined) updateDoc.targetPrice = targetPrice;
     if (currency !== undefined) updateDoc.currency = currency.toUpperCase();
     if (requiredByDate !== undefined) updateDoc.requiredBy = requiredByDate;
-    if (matchingCriteria !== undefined) updateDoc.matchingCriteria = matchingCriteria;
-
-    // If matchingCriteria changed, rebuild search fields and trigger re-matching
-    const criteriaChanged = matchingCriteria !== undefined;
-    if (criteriaChanged) {
+    if (matchingCriteria !== undefined) {
+      updateDoc.matchingCriteria = matchingCriteria;
       updateDoc.matchingSearch = buildRequirementSearchFields(matchingCriteria);
       updateDoc.matchingSearchVersion = REQUIREMENT_SEARCH_VERSION;
-      updateDoc.matchingStatus = "pending";
-      updateDoc.matchingQueuedAt = now;
     }
+    updateDoc.matchingStatus = "pending";
+    updateDoc.matchingQueuedAt = now;
+    updateDoc.matchingStartedAt = null;
+    updateDoc.matchingCompletedAt = null;
+    updateDoc.matchingFailedAt = null;
+    updateDoc.matchCount = 0;
 
     await database.collection("requirements").updateOne(
       { _id: id },
-      { $set: updateDoc },
+      { $set: updateDoc, $unset: { matchingError: "", matchingQueueError: "" } },
     );
 
-    // Trigger re-matching if criteria changed
-    if (criteriaChanged) {
-      try {
-        await enqueueRequirementMatching(id.toHexString());
-      } catch (queueError) {
-        console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
-      }
+    try {
+      await enqueueRequirementMatching(id.toHexString());
+    } catch (queueError) {
+      console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
     }
 
     const updated = await database.collection("requirements").findOne({ _id: id });
@@ -397,7 +415,7 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
     res.json({
       success: true,
       requirement,
-      matching: criteriaChanged ? { status: "pending" } : { status: "unchanged" },
+      matching: { status: "pending" },
     });
   } catch (error) {
     res.status(500).json({

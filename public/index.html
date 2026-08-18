@@ -134,6 +134,37 @@
           <div id="unmatched-list" class="matches-list"></div>
         </section>
       </section>
+
+      <dialog id="edit-requirement-modal" class="modal" aria-labelledby="edit-requirement-title">
+        <form id="edit-requirement-form" class="panel modal-panel" method="dialog">
+          <header class="modal-header">
+            <div>
+              <span class="eyebrow">Update requirement</span>
+              <h2 id="edit-requirement-title">Edit and re-run matching</h2>
+            </div>
+            <button id="edit-requirement-cancel-top" class="button button-quiet" type="button">Close</button>
+          </header>
+          <div class="field-grid modal-grid">
+            <label class="field-span-2">Product name *<input name="productName" required maxlength="500" /></label>
+            <label>Quantity *<input name="quantity" type="number" required min="0.01" step="any" /></label>
+            <label>Unit<select name="unit"><option value="">Select unit</option><option value="pieces">Pieces</option><option value="bottles">Bottles</option><option value="units">Units</option><option value="kg">Kilograms</option><option value="liters">Liters</option></select></label>
+            <label>Requested delivery date *<input name="requiredBy" type="date" required /></label>
+            <label class="field-span-2">Description<textarea name="description" rows="3"></textarea></label>
+            <label>Geography<select name="geography" multiple size="5"><option>United States</option><option>Canada</option><option>Mexico</option><option>United Kingdom</option><option>European Union</option><option>France</option><option>Germany</option><option>Italy</option><option>South Korea</option><option>Japan</option><option>China</option><option>Australia</option></select></label>
+            <label>Categories<select name="categories" multiple size="5"><option>Skincare</option><option>Haircare</option><option>Body Care</option><option>Color Cosmetics</option><option>Suncare</option><option>Lip Care</option><option>Fragrance</option></select></label>
+            <label>MOQ bands<select name="moqBands" multiple size="3"><option value="low">Low</option><option value="standard">Standard</option><option value="high">High</option></select></label>
+            <label class="checkbox-field"><input name="otcRequired" type="checkbox" /><span><b>OTC capability required</b></span></label>
+            <label>Certifications<select name="certifications" multiple size="5"><option>cGMP</option><option>GMP</option><option>ISO 22716</option><option>ISO 9001</option><option>NSF 455-3</option><option>FDA Registered</option><option>MoCRA Compliant</option><option>TGA GMP</option><option>USDA Organic</option><option>COSMOS</option><option>Ecocert</option><option>Leaping Bunny</option><option>Certified Vegan</option><option>Halal</option><option>Kosher</option></select></label>
+            <label>Formats<select name="formats" multiple size="7"><optgroup label="Skincare"><option>Serum</option><option>Cleanser</option><option>Cream</option><option>Face Oil</option><option>Mask</option><option>Toner</option><option>Eye Cream</option></optgroup><optgroup label="Haircare"><option>Shampoo</option><option>Conditioner</option><option>Hair Mask</option><option>Scalp Oil</option><option>Hair Treatment</option><option>Styling Cream</option></optgroup><optgroup label="Body care"><option>Body Lotion</option><option>Body Wash</option><option>Body Oil</option><option>Body Scrub</option><option>Hand Cream</option></optgroup><optgroup label="Color cosmetics"><option>Foundation</option><option>Lip Gloss</option><option>Mascara</option><option>Concealer</option><option>Powder</option></optgroup><optgroup label="Sun and lip care"><option>Mineral SPF</option><option>Chemical SPF</option><option>After-sun</option><option>Tinted SPF</option><option>Lip Balm</option><option>Lip Oil</option><option>Lip Mask</option><option>Lip Scrub</option></optgroup><optgroup label="Fragrance"><option>Eau de Parfum</option><option>Body Mist</option><option>Hair Mist</option><option>Solid Perfume</option></optgroup><optgroup label="Other"><option>Aerosol</option></optgroup></select></label>
+            <label>Required annual capacity<select name="requiredAnnualCapacity"><option value="">Any capacity</option><option value="100000">At least 100,000 units</option><option value="250000">At least 250,000 units</option><option value="500000">At least 500,000 units</option><option value="1000000">At least 1 million units</option><option value="5000000">At least 5 million units</option></select></label>
+          </div>
+          <footer class="form-actions modal-actions">
+            <p id="edit-requirement-message" class="form-message" role="alert"></p>
+            <button id="edit-requirement-cancel" class="button button-secondary" type="button">Cancel</button>
+            <button id="edit-requirement-submit" class="button button-primary" type="submit">Save and re-match</button>
+          </footer>
+        </form>
+      </dialog>
     </main>
 
     <div id="notification-toast" class="notification-toast" role="status" hidden></div>
