@@ -27,8 +27,9 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const facilityEvidence = extractFacilityEvidence(scrapedData.text);
     const capacityEvidence = extractCapacityEvidence(scrapedData.text);
 
+    const model = process.env.NORMALIZATION_MODEL?.trim() || "openai/gpt-oss-20b";
     const completion = await groq.chat.completions.create({
-        model: process.env.NORMALIZATION_MODEL?.trim() || "openai/gpt-oss-20b",
+        model,
         temperature: 0,
         reasoning_effort: "low",
 
@@ -47,7 +48,23 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const content = completion.choices[0]?.message.content;
     if (!content) throw new Error("The normalization model returned an empty response");
 
-    const normalized = parseModelJsonObject(content);
+    let normalized: Record<string, unknown>;
+    try {
+        normalized = parseModelJsonObject(content);
+    } catch {
+        const repair = await groq.chat.completions.create({
+            model,
+            temperature: 0,
+            reasoning_effort: "low",
+            messages: [
+                { role: "system", content: "Convert the supplied model output into one valid JSON object. Return JSON only. Preserve supported keys and values; do not add facts." },
+                { role: "user", content: content.slice(0, 100_000) },
+            ],
+        });
+        const repairedContent = repair.choices[0]?.message.content;
+        if (!repairedContent) throw new Error("The normalization repair model returned an empty response");
+        normalized = parseModelJsonObject(repairedContent);
+    }
 
     const candidates = findSynonymCandidates(normalized);
     const sourceUrl = "url" in scrapedData ? scrapedData.url : scrapedData.canonicalUrl ?? "";

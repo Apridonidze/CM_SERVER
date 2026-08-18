@@ -9,6 +9,8 @@ test("parses plain and fenced normalization JSON", () => {
 
 test("extracts an object from model prose and rejects unsafe output shapes", () => {
   assert.deepEqual(parseModelJsonObject('Result:\n{"company_name":"Example Labs"}\nDone.'), { company_name: "Example Labs" });
+  assert.deepEqual(parseModelJsonObject('Reasoning {not json}\nResult: {"company_name":"Example Labs"}\nDone.'), { company_name: "Example Labs" });
+  assert.deepEqual(parseModelJsonObject('{"notes":"a } brace in a string","valid":true}'), { notes: "a } brace in a string", valid: true });
   assert.throws(() => parseModelJsonObject("not json"), /valid JSON object/);
   assert.throws(() => parseModelJsonObject("[]"), /valid JSON object/);
 });
