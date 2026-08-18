@@ -8,7 +8,7 @@ import type {
   MatchingResult,
   SoftScoreConfig,
 } from "./types.js";
-import { manufacturerHardFilterQuery } from "./searchFields.js";
+import { manufacturerHardFilterQuery, productSearchTerms } from "./searchFields.js";
 
 function valueAtPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
@@ -73,6 +73,39 @@ function baselineEvidenceConfidence(manufacturer: ManufacturerDocument): number 
   ];
   const points = signals.filter(Boolean).length;
   return Math.round((points / signals.length) * 100);
+}
+
+function productIntentScore(
+  requirement: MatchableRequirement,
+  manufacturer: ManufacturerDocument,
+): { score: number; reason?: string; matchedTerms: string[] } {
+  const requirementText = [
+    requirement.productName,
+    requirement.description,
+    ...(requirement.matchingCriteria?.categories ?? []),
+    ...(requirement.matchingCriteria?.formats ?? []),
+  ].filter(Boolean).join(" ");
+  const requiredTerms = productSearchTerms(requirementText).slice(0, 18);
+  if (requiredTerms.length === 0) return { score: 0, matchedTerms: [] };
+
+  const manufacturerTerms = new Set([
+    ...values(manufacturer, ["search.productTerms"]),
+    ...productSearchTerms([
+      ...values(manufacturer, ["categories", "subcategories", "formats"]),
+      ...values(manufacturer, ["about_blurb", "service_model", "process_fingerprint"]),
+    ]),
+  ]);
+  if (manufacturerTerms.size === 0) return { score: 0, matchedTerms: [] };
+
+  const matchedTerms = requiredTerms.filter((term) => manufacturerTerms.has(term));
+  const score = Math.round((matchedTerms.length / requiredTerms.length) * 100);
+  return {
+    score,
+    matchedTerms,
+    ...(matchedTerms.length > 0
+      ? { reason: `Matched product intent: ${matchedTerms.slice(0, 6).join(", ")}` }
+      : {}),
+  };
 }
 
 function positiveEvidenceStatus(manufacturer: ManufacturerDocument): "confirmed" | "inferred" {
@@ -194,6 +227,7 @@ function matchManufacturer(
   const totalWeight = softResults.reduce((sum, { factor }) => sum + factor.weight, 0);
   const weightedScore = softResults.reduce((sum, { factor, result }) => sum + factor.weight * result.ratio, 0);
   const weightedFitScore = totalWeight === 0 ? null : Math.round((weightedScore / totalWeight) * 100);
+  const intent = productIntentScore(requirement, manufacturer);
 
   for (const { factor, result } of softResults) {
     if (result.reason) reasons.push(result.reason);
@@ -202,7 +236,11 @@ function matchManufacturer(
   for (const { result } of allSoftResults) {
     if (!result.applied && result.reason) reasons.push(result.reason);
   }
-  if (reasons.length === 0) reasons.push("No matching criteria were supplied; manufacturer was not filtered");
+  if (intent.reason) {
+    reasons.push(intent.reason);
+    matchedFields.push("product-intent");
+  }
+  if (reasons.length === 0) reasons.push("Limited matching evidence available for this manufacturer profile");
 
   const evidenceStatus = positiveEvidenceStatus(manufacturer);
   const criteria = [
@@ -239,7 +277,7 @@ function matchManufacturer(
   const evidenceConfidence = Math.round(reportedCompleteness === undefined
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
-  const fitScore = weightedFitScore ?? evidenceConfidence;
+  const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : evidenceConfidence);
 
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   return {
