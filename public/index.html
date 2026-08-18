@@ -75,7 +75,7 @@
           </form>
           <form id="password-reset-complete-form" class="credential-form" hidden>
             <label>Email<input name="email" type="email" autocomplete="email" required maxlength="320" /></label>
-            <label>Reset token<input name="token" autocomplete="one-time-code" required minlength="20" maxlength="500" /></label>
+            <input name="token" type="hidden" />
             <label>New password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" /><small>Use at least 12 characters.</small></label>
             <button class="button button-primary button-wide" type="submit">Reset password</button>
             <button id="password-reset-complete-cancel" class="button button-quiet button-wide" type="button">Back to sign in</button>
