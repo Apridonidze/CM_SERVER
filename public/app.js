@@ -54,7 +54,7 @@ function showAuthMode(mode) {
   if (authTabs) authTabs.hidden = resetMode;
   if (loginForm) loginForm.hidden = resetMode || mode !== "login";
   if (signupForm) signupForm.hidden = resetMode || mode !== "signup";
-  if (passwordResetToggle) passwordResetToggle.hidden = resetMode;
+  if (passwordResetToggle) passwordResetToggle.hidden = mode !== "login";
   if (passwordResetRequestForm) passwordResetRequestForm.hidden = mode !== "reset-request";
   if (passwordResetCompleteForm) passwordResetCompleteForm.hidden = mode !== "reset-complete";
   if (loginMessage) loginMessage.textContent = "";
