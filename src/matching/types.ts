@@ -80,15 +80,6 @@ export interface ManufacturerMatch {
   matchedFields: string[];
 }
 
-export interface IneligibleManufacturer {
-  manufacturerId: string;
-  companyName: string;
-  website?: string;
-  reasons: string[];
-  failedHardFilters: string[];
-  criteria: CriterionEvaluation[];
-}
-
 export interface CriterionEvaluation {
   key: string;
   label: string;
@@ -99,7 +90,6 @@ export interface CriterionEvaluation {
 
 export interface MatchingResult {
   matches: ManufacturerMatch[];
-  ineligibleManufacturers: IneligibleManufacturer[];
   evaluatedCount: number;
   candidateCount: number;
   retrievalTruncated: boolean;
@@ -121,7 +111,6 @@ export interface MatchingDocument {
   requiredBy?: Date;
   matchingCriteria?: MatchingCriteria;
   matches: ManufacturerMatch[];
-  ineligibleManufacturers: IneligibleManufacturer[];
   evaluatedCount: number;
   candidateCount: number;
   retrievalTruncated: boolean;

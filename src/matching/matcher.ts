@@ -2,7 +2,6 @@ import type { Db } from "mongodb";
 import matchingConfig from "./config.js";
 import type {
   HardFilterConfig,
-  IneligibleManufacturer,
   ManufacturerDocument,
   ManufacturerMatch,
   MatchableRequirement,
@@ -215,56 +214,20 @@ function scoreSoftFactor(
 function matchManufacturer(
   requirement: MatchableRequirement,
   manufacturer: ManufacturerDocument,
-): { eligible?: ManufacturerMatch; ineligible?: IneligibleManufacturer } {
+): ManufacturerMatch | null {
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   const manufacturerId = manufacturer._id.toHexString();
   const companyName = typeof manufacturer.company_name === "string" ? manufacturer.company_name : "Unknown manufacturer";
   const entityTypes = values(manufacturer, ["entity_type"]);
   if (entityTypes.length > 0 && !entityTypes.includes("contract manufacturer") && !entityTypes.includes("unknown")) {
-    return {
-      ineligible: {
-        manufacturerId,
-        companyName,
-        ...(website === undefined ? {} : { website }),
-        failedHardFilters: ["entity_type"],
-        criteria: [{
-          key: "entity_type",
-          label: "entity type",
-          kind: "eligibility",
-          status: "contradictory",
-          detail: `Entity type excluded: ${entityTypes.join(", ")}`,
-        }],
-        reasons: [`Entity type excluded from contract-manufacturer matching: ${entityTypes.join(", ")}`],
-      },
-    };
+    return null;
   }
   const hardResults = matchingConfig.hardFilters.map((filter) => ({
     filter,
     result: applyHardFilter(filter, requirement, manufacturer),
   }));
   if (hardResults.some(({ result }) => result.applied && !result.passed)) {
-    const failedHardFilters = hardResults
-      .flatMap(({ filter, result }) => result.applied && !result.passed ? [filter.key] : []);
-    const reasons = hardResults
-      .flatMap(({ result }) => result.applied && result.reason ? [result.reason] : []);
-    const criteria = hardResults.flatMap(({ filter, result }) => !result.applied ? [] : [{
-      key: filter.key,
-      label: filter.label,
-      kind: "eligibility" as const,
-      status: result.passed ? positiveEvidenceStatus(manufacturer) : "contradictory" as const,
-      detail: result.reason ?? (result.passed ? `Passed ${filter.label}` : `Failed ${filter.label}`),
-    }]);
-
-    return {
-      ineligible: {
-        manufacturerId,
-        companyName,
-        ...(website === undefined ? {} : { website }),
-        reasons,
-        failedHardFilters,
-        criteria,
-      },
-    };
+    return null;
   }
 
   const reasons = [
@@ -332,23 +295,44 @@ function matchManufacturer(
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
   const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : evidenceConfidence);
+  
+  // Add simple matched/unmatched requirements summary
+  const requestedCriteria = Object.entries({
+    ...(requirement.matchingCriteria?.geography?.length ? { geography: true } : {}),
+    ...(requirement.matchingCriteria?.categories?.length ? { categories: true } : {}),
+    ...(requirement.matchingCriteria?.certifications?.length ? { certifications: true } : {}),
+    ...(requirement.matchingCriteria?.formats?.length ? { formats: true } : {}),
+    ...(requirement.matchingCriteria?.moqBands?.length ? { moqBands: true } : {}),
+    ...(requirement.matchingCriteria?.otcRequired ? { otcRequired: true } : {}),
+  }).map(([k]) => k);
+  
+  if (requestedCriteria.length > 0) {
+    const matchedCriteria = matchedFields.filter((f) => requestedCriteria.includes(f) || f === "product-intent");
+    const unmatchedCriteria = requestedCriteria.filter((c) => !matchedFields.includes(c));
+    
+    if (matchedCriteria.length > 0) {
+      reasons.push(`✓ Matched requirements: ${matchedCriteria.join(", ")}`);
+    }
+    if (unmatchedCriteria.length > 0) {
+      reasons.push(`✗ Unmatched requirements: ${unmatchedCriteria.join(", ")}`);
+    }
+  }
+  
   reasons.push(`Final score: ${fitScore}% (${weightedFitScore === null ? "fallback" : "weighted"} scoring mode)`);
 
   return {
-    eligible: {
-      manufacturerId,
-      companyName,
-      ...(website === undefined ? {} : { website }),
-      eligibility: { status: "eligible", confirmedCriteria: criteria.filter((item) =>
-        item.kind === "eligibility" && ["confirmed", "inferred"].includes(item.status)).length },
-      fitScore,
-      evidenceConfidence,
-      freshness: manufacturerFreshness(manufacturer),
-      criteria,
-      percentage: fitScore,
-      reasons,
-      matchedFields,
-    },
+    manufacturerId,
+    companyName,
+    ...(website === undefined ? {} : { website }),
+    eligibility: { status: "eligible", confirmedCriteria: criteria.filter((item) =>
+      item.kind === "eligibility" && ["confirmed", "inferred"].includes(item.status)).length },
+    fitScore,
+    evidenceConfidence,
+    freshness: manufacturerFreshness(manufacturer),
+    criteria,
+    percentage: fitScore,
+    reasons,
+    matchedFields,
   };
 }
 
@@ -370,26 +354,22 @@ export async function findMatchingManufacturers(
   ]).toArray();
   const manufacturers = retrieval?.candidates ?? [];
   const candidateCount = retrieval?.total[0]?.count ?? manufacturers.length;
-  const passed: ManufacturerMatch[] = [];
-  const ineligibleManufacturers: IneligibleManufacturer[] = [];
+  const matches: ManufacturerMatch[] = [];
   for (const manufacturer of manufacturers) {
-    const evaluated = matchManufacturer(requirement, manufacturer);
-    if (evaluated.eligible) passed.push(evaluated.eligible);
-    if (evaluated.ineligible) ineligibleManufacturers.push(evaluated.ineligible);
+    const result = matchManufacturer(requirement, manufacturer);
+    if (result) matches.push(result);
   }
-  const matches = passed
-    .filter((match) => match.fitScore === null || match.fitScore > 0)
+  const sorted = matches
     .sort((left, right) => (right.fitScore ?? -1) - (left.fitScore ?? -1) ||
       right.evidenceConfidence - left.evidenceConfidence || left.companyName.localeCompare(right.companyName))
     .slice(0, matchingConfig.resultLimit);
 
   return {
-    matches,
-    ineligibleManufacturers,
+    matches: sorted,
     evaluatedCount: manufacturers.length,
     candidateCount,
     retrievalTruncated: candidateCount > manufacturers.length,
-    hardFilterPassedCount: passed.length,
-    ineligibleCount: manufacturers.length - passed.length,
+    hardFilterPassedCount: matches.length,
+    ineligibleCount: manufacturers.length - matches.length,
   };
 }

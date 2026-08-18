@@ -506,7 +506,6 @@ function renderMatches(records) {
   list.innerHTML = records.map((record) => {
     const requirementId = normalizeRequirementId(record.requirementId);
     const created = new Date(record.createdAt).toLocaleString();
-    const ineligible = Array.isArray(record.ineligibleManufacturers) ? record.ineligibleManufacturers : [];
     const manufacturers = record.matches.map((match, index) => {
       const website = safeWebsite(match.website);
       const hasFitScore = Object.prototype.hasOwnProperty.call(match, "fitScore");
@@ -549,17 +548,6 @@ function renderMatches(records) {
         </div>
       </header>
       <div class="manufacturer-list">${manufacturers}</div>
-      ${ineligible.length > 0 ? `<details class="criteria-details" style="margin: 12px 20px 18px;">
-        <summary>Invalid manufacturers (${ineligible.length}) — show all rejection reasons</summary>
-        <ul style="list-style:none;padding:12px 0 0;margin:0;display:grid;gap:12px;">
-          ${ineligible.map((item) => `<li style="border:1px solid var(--line);border-radius:10px;padding:12px;">
-            <b>${escapeHtml(item.companyName || "Unknown manufacturer")}</b>
-            ${item.website ? `<a href="${escapeHtml(safeWebsite(item.website))}" target="_blank" rel="noreferrer" style="margin-left:8px;">website ↗</a>` : ""}
-            ${Array.isArray(item.failedHardFilters) && item.failedHardFilters.length ? `<div style="margin-top:6px;font-size:12px;color:var(--danger);">Failed filters: ${escapeHtml(item.failedHardFilters.join(", "))}</div>` : ""}
-            <ul class="reasons" style="margin-top:8px;">${(Array.isArray(item.reasons) ? item.reasons : []).map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
-          </li>`).join("")}
-        </ul>
-      </details>` : ""}
     </section>`;
   }).join("");
 }
