@@ -520,6 +520,77 @@ function renderMatches(records) {
       const confirmedAt = match.freshness?.lastConfirmedAt
         ? ` · checked ${new Date(match.freshness.lastConfirmedAt).toLocaleDateString()}` : "";
       const criteria = Array.isArray(match.criteria) ? match.criteria : [];
+      const matchedFields = Array.isArray(match.matchedFields) ? match.matchedFields : [];
+      
+      // Build detailed criteria breakdown
+      const criteriaBreakdown = [];
+      const reqCriteria = record.matchingCriteria || {};
+      
+      if (reqCriteria.geography?.length) {
+        const matched = matchedFields.includes("geography");
+        criteriaBreakdown.push({
+          label: "Geography",
+          values: reqCriteria.geography,
+          matched,
+        });
+      }
+      if (reqCriteria.categories?.length) {
+        const matched = matchedFields.includes("categories");
+        criteriaBreakdown.push({
+          label: "Categories",
+          values: reqCriteria.categories,
+          matched,
+        });
+      }
+      if (reqCriteria.certifications?.length) {
+        const matched = matchedFields.includes("certifications");
+        criteriaBreakdown.push({
+          label: "Certifications",
+          values: reqCriteria.certifications,
+          matched,
+        });
+      }
+      if (reqCriteria.formats?.length) {
+        const matched = matchedFields.includes("formats");
+        criteriaBreakdown.push({
+          label: "Formats",
+          values: reqCriteria.formats,
+          matched,
+        });
+      }
+      if (reqCriteria.moqBands?.length) {
+        const matched = matchedFields.includes("moq");
+        criteriaBreakdown.push({
+          label: "MOQ Bands",
+          values: reqCriteria.moqBands,
+          matched,
+        });
+      }
+      if (reqCriteria.otcRequired) {
+        const matched = matchedFields.includes("otc");
+        criteriaBreakdown.push({
+          label: "OTC Required",
+          values: ["Yes"],
+          matched,
+        });
+      }
+      if (reqCriteria.requiredAnnualCapacity) {
+        const matched = matchedFields.includes("capacity");
+        criteriaBreakdown.push({
+          label: "Annual Capacity",
+          values: [`${reqCriteria.requiredAnnualCapacity.toLocaleString()} units`],
+          matched,
+        });
+      }
+      
+      const criteriaDetailsHtml = criteriaBreakdown.length ? `<details class="criteria-breakdown" style="margin-top: 8px;">
+        <summary style="cursor: pointer; font-size: 14px; color: var(--text-secondary);">Show matching details (${matchedFields.length} matched)</summary>
+        <ul style="margin-top: 8px; padding-left: 20px; font-size: 14px;">
+          ${criteriaBreakdown.map((item) => `<li style="margin: 4px 0; ${item.matched ? "color: var(--success);" : "color: var(--danger);"}">
+            ${item.matched ? "✓" : "✗"} <b>${escapeHtml(item.label)}</b>: ${item.values.map(v => escapeHtml(displayValue(v))).join(", ")}
+          </li>`).join("")}
+        </ul>
+      </details>` : "";
       return `
       <article class="manufacturer">
         <div class="score ${fitScore === null ? "score-eligible" : ""}">${escapeHtml(scoreLabel)}</div>
@@ -532,6 +603,7 @@ function renderMatches(records) {
             <span class="freshness freshness-${escapeHtml(freshness)}">${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
           </div>
           <ul class="reasons">${match.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>
+          ${criteriaDetailsHtml}
           ${criteria.length ? `<details class="criteria-details">
             <summary>Review ${criteria.length} evaluated criteria</summary>
             <ul>${criteria.map((criterion) => `<li>
