@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { certificationImageMetadata, selectCertificationImages } from "../src/normalization/certificationOcr.js";
+import { batchCertificationImages, certificationImageMetadata, selectCertificationImages } from "../src/normalization/certificationOcr.js";
 import { parseGenericHtml } from "../src/scraper/parser.js";
 
 test("parser preserves image evidence needed for certification recognition", () => {
@@ -16,6 +16,18 @@ test("parser preserves image evidence needed for certification recognition", () 
     title: "Cosmetics GMP",
     context: "quality-certifications",
   }]);
+});
+
+test("vision OCR requests never exceed the provider's three-image limit", () => {
+  const images = Array.from({ length: 5 }, (_, index) => ({
+    url: `https://example.com/certification-${index}.png`, alt: "Certification", title: "", context: "quality",
+  }));
+  const selected = selectCertificationImages(images);
+  const batches = batchCertificationImages(selected);
+
+  assert.equal(selected.length, 5);
+  assert.deepEqual(batches.map((batch) => batch.length), [3, 2]);
+  assert.ok(batches.every((batch) => batch.length <= 3));
 });
 
 test("OCR selection is bounded to likely certification images", () => {

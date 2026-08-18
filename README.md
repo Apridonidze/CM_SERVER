@@ -279,8 +279,8 @@ remain eligible for detailed matching.
 ### Certification image OCR
 
 The crawler collects certification image filenames, alt text, titles, and page
-context. Likely certification badges are also sent in batches of at most five
-to Groq vision OCR so pixel-only GMP, ISO, organic, clean, cruelty-free, vegan,
+context. Up to five likely certification badges are sent to Groq vision OCR in
+sequential requests of at most three images, so pixel-only GMP, ISO, organic, clean, cruelty-free, vegan,
 and similar badges can contribute evidence during normalization. Configure the
 vision model with `CERTIFICATION_OCR_MODEL` (default `qwen/qwen3.6-27b`) or set
 `CERTIFICATION_OCR_ENABLED=false` to disable external image processing. OCR is

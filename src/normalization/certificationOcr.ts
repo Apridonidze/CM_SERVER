@@ -4,6 +4,17 @@ import type { WebsiteImageCandidate } from "../scraper/types.js";
 
 const CERTIFICATION_SIGNAL = /certif|accredit|quality|compliance|badge|seal|award|iso|gmp|fda|mocra|nsf|tga|organic|cosmos|ecocert|vegan|bunny|cruelty|halal|kosher|rspo|fsc|credo|sephora/i;
 const MAX_IMAGES = 5;
+const MAX_IMAGES_PER_REQUEST = 3;
+
+export function batchCertificationImages(
+  images: readonly WebsiteImageCandidate[],
+): WebsiteImageCandidate[][] {
+  const batches: WebsiteImageCandidate[][] = [];
+  for (let index = 0; index < images.length; index += MAX_IMAGES_PER_REQUEST) {
+    batches.push(images.slice(index, index + MAX_IMAGES_PER_REQUEST));
+  }
+  return batches;
+}
 
 export function selectCertificationImages(images: readonly WebsiteImageCandidate[]): WebsiteImageCandidate[] {
   return images
@@ -35,26 +46,29 @@ export async function extractCertificationOcr(images: readonly WebsiteImageCandi
   }
   if (safeImages.length === 0) return "";
 
-  try {
-    const completion = await groq.chat.completions.create({
-      model: process.env.CERTIFICATION_OCR_MODEL?.trim() || "qwen/qwen3.6-27b",
-      temperature: 0,
-      max_completion_tokens: 600,
-      messages: [{
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "OCR these manufacturer certification or compliance images. Return only the exact visible organization, standard, certification, and badge text. Do not infer certifications from visual style. Separate images with newlines.",
-          },
-          ...safeImages.map((image) => ({ type: "image_url" as const, image_url: { url: image.url } })),
-        ],
-      }],
-    });
-    const text = completion.choices[0]?.message.content?.trim();
-    return text ? `Certification badge OCR evidence:\n${text}` : "";
-  } catch (error) {
-    console.warn("[certification-ocr] Vision OCR unavailable", error instanceof Error ? error.message : error);
-    return "";
+  const evidence: string[] = [];
+  for (const batch of batchCertificationImages(safeImages)) {
+    try {
+      const completion = await groq.chat.completions.create({
+        model: process.env.CERTIFICATION_OCR_MODEL?.trim() || "qwen/qwen3.6-27b",
+        temperature: 0,
+        max_completion_tokens: 600,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "OCR these manufacturer certification or compliance images. Return only the exact visible organization, standard, certification, and badge text. Do not infer certifications from visual style. Separate images with newlines.",
+            },
+            ...batch.map((image) => ({ type: "image_url" as const, image_url: { url: image.url } })),
+          ],
+        }],
+      });
+      const text = completion.choices[0]?.message.content?.trim();
+      if (text) evidence.push(text);
+    } catch (error) {
+      console.warn("[certification-ocr] Vision OCR batch unavailable", error instanceof Error ? error.message : error);
+    }
   }
+  return evidence.length > 0 ? `Certification badge OCR evidence:\n${evidence.join("\n")}` : "";
 }
