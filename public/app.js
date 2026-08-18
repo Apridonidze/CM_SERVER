@@ -256,6 +256,10 @@ async function loadNotifications(showToast = true) {
       showNotificationToast(newUnread.length === 1
         ? newUnread[0].message
         : `${newUnread.length} new manufacturer matches are available.`);
+      // Automatically refresh matches when new match notifications arrive
+      if (newUnread.some((notif) => notif.type === "new-requirement-match")) {
+        loadMatches().catch((error) => console.warn("Unable to refresh matches after notification", error));
+      }
     }
   } catch (error) {
     console.warn("Unable to refresh notifications", error);
@@ -366,10 +370,19 @@ document.querySelector("#requirement-form").addEventListener("submit", async (ev
   button.disabled = true;
   button.textContent = "Saving…";
   try {
-    await api("/requirements", { method: "POST", body: JSON.stringify(payload) });
+    const result = await api("/requirements", { method: "POST", body: JSON.stringify(payload) });
     message.classList.add("success");
     message.textContent = "Requirement saved. Manufacturer matching is running in the background.";
     form.reset();
+    
+    // Show success notification
+    showNotificationToast(`Matching started for "${payload.productName}"`);
+    
+    // Refresh matches after a short delay to allow backend processing
+    setTimeout(() => {
+      loadMatches().catch((error) => console.warn("Unable to refresh matches", error));
+    }, 2000);
+    
     setTimeout(() => showView("matches"), 700);
   } catch (error) {
     message.textContent = error.message;
