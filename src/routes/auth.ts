@@ -37,7 +37,7 @@ authRouter.post("/signup", rateLimit("auth-signup", Number(process.env.AUTH_RATE
   const password = req.body?.password;
   const email = req.body?.email;
   if (typeof username !== "string" || !USERNAME_PATTERN.test(username.trim()) ||
-      (email !== undefined && (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()) || email.length > 320))) {
+      typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()) || email.length > 320) {
     res.status(400).json({ success: false, error: { type: "INVALID_REQUEST", message: "Username or email is invalid" } });
     return;
   }
@@ -53,7 +53,7 @@ authRouter.post("/signup", rateLimit("auth-signup", Number(process.env.AUTH_RATE
     const now = new Date();
     const result = await database.collection<UserDocument>("users").insertOne({
       _id: new ObjectId(), username: normalizedUsername, usernameKey: `password:${loginUsernameKey}`,
-      loginUsernameKey, ...(email ? { email: email.trim().toLocaleLowerCase("en-US") } : {}),
+      loginUsernameKey, email: email.trim().toLocaleLowerCase("en-US"),
       passwordHash: await hashPassword(password), identityIssuer: "password", identitySubject: loginUsernameKey,
       role: USER_ROLE, createdAt: now, updatedAt: now,
     });
