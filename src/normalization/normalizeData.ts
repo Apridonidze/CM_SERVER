@@ -13,6 +13,7 @@ import { findSynonymCandidates, getLearnedSynonyms, saveLearnedSynonyms } from "
 import { getTaxonomyDictionary, serializeRelevantTaxonomyDictionary } from "./taxonomyDictionary.js";
 import { applyTaxonomyMatches, extractTaxonomyMatches } from "./taxonomyMatches.js";
 import { parseModelJsonObject } from "./modelJson.js";
+import { fallbackNormalization } from "./fallbackNormalization.js";
 
 const builtPromptPath = fileURLToPath(new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url));
 const sourcePromptPath = resolve(process.cwd(), "src/prompts/DATA_NORMALIZATION_PROMPT.md");
@@ -46,24 +47,35 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     });
 
     const content = completion.choices[0]?.message.content;
-    if (!content) throw new Error("The normalization model returned an empty response");
-
     let normalized: Record<string, unknown>;
-    try {
+    if (!content) {
+        console.warn("[normalizer] Model returned empty content; using deterministic evidence fallback");
+        normalized = fallbackNormalization(
+            scrapedData, taxonomyMatches, facilityEvidence, capacityEvidence,
+        );
+    } else try {
         normalized = parseModelJsonObject(content);
     } catch {
-        const repair = await groq.chat.completions.create({
-            model,
-            temperature: 0,
-            reasoning_effort: "low",
-            messages: [
-                { role: "system", content: "Convert the supplied model output into one valid JSON object. Return JSON only. Preserve supported keys and values; do not add facts." },
-                { role: "user", content: content.slice(0, 100_000) },
-            ],
-        });
-        const repairedContent = repair.choices[0]?.message.content;
-        if (!repairedContent) throw new Error("The normalization repair model returned an empty response");
-        normalized = parseModelJsonObject(repairedContent);
+        try {
+            const repair = await groq.chat.completions.create({
+                model,
+                temperature: 0,
+                reasoning_effort: "low",
+                messages: [
+                    { role: "system", content: "Convert the supplied model output into one valid JSON object. Return JSON only. Preserve supported keys and values; do not add facts." },
+                    { role: "user", content: content.slice(0, 100_000) },
+                ],
+            });
+            const repairedContent = repair.choices[0]?.message.content;
+            if (!repairedContent) throw new Error("The normalization repair model returned an empty response");
+            normalized = parseModelJsonObject(repairedContent);
+        } catch (repairError) {
+            console.warn("[normalizer] Model JSON repair failed; using deterministic evidence fallback",
+                repairError instanceof Error ? repairError.message : repairError);
+            normalized = fallbackNormalization(
+                scrapedData, taxonomyMatches, facilityEvidence, capacityEvidence,
+            );
+        }
     }
 
     const candidates = findSynonymCandidates(normalized);
