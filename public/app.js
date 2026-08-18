@@ -510,7 +510,7 @@ function renderMatches(records) {
       const website = safeWebsite(match.website);
       const hasFitScore = Object.prototype.hasOwnProperty.call(match, "fitScore");
       const fitScore = hasFitScore ? match.fitScore : match.percentage;
-      const scoreLabel = fitScore === null ? "Eligible" : `${fitScore}%`;
+      const scoreLabel = Number.isFinite(fitScore) ? `${fitScore}%` : `${Number(match.evidenceConfidence || 0)}%`;
       const confidence = Number.isFinite(match.evidenceConfidence) ? `${match.evidenceConfidence}% evidence` : "Evidence not rated";
       const freshness = match.freshness?.status || "unknown";
       const confirmedAt = match.freshness?.lastConfirmedAt
@@ -524,6 +524,7 @@ function renderMatches(records) {
           ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
           <div class="trust-summary">
             <span>${escapeHtml(confidence)}</span>
+            ${fitScore === null ? "<span>Score based on evidence (no fit preferences supplied)</span>" : ""}
             <span class="freshness freshness-${escapeHtml(freshness)}">${escapeHtml(freshness)}${escapeHtml(confirmedAt)}</span>
           </div>
           <ul class="reasons">${match.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul>

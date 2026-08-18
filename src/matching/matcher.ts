@@ -63,6 +63,18 @@ function hasEvidence(manufacturer: ManufacturerDocument, paths: string[]): boole
   return paths.some((path) => flatten(valueAtPath(manufacturer, path)).length > 0);
 }
 
+function baselineEvidenceConfidence(manufacturer: ManufacturerDocument): number {
+  const signals = [
+    hasEvidence(manufacturer, ["company_name"]),
+    hasEvidence(manufacturer, ["website"]),
+    hasEvidence(manufacturer, ["categories", "subcategories", "formats"]),
+    hasEvidence(manufacturer, ["certifications"]),
+    hasEvidence(manufacturer, ["scrapedAt", "provenance.lastExtractedAt", "provenance.lastCrawledAt"]),
+  ];
+  const points = signals.filter(Boolean).length;
+  return Math.round((points / signals.length) * 100);
+}
+
 function positiveEvidenceStatus(manufacturer: ManufacturerDocument): "confirmed" | "inferred" {
   const status = values(manufacturer, ["fact_status", "capability_status", "verification_status"]);
   return status.some((value) => value.includes("infer")) ? "inferred" : "confirmed";
@@ -181,7 +193,7 @@ function matchManufacturer(
   const softResults = allSoftResults.filter(({ result }) => result.applied);
   const totalWeight = softResults.reduce((sum, { factor }) => sum + factor.weight, 0);
   const weightedScore = softResults.reduce((sum, { factor, result }) => sum + factor.weight * result.ratio, 0);
-  const fitScore = totalWeight === 0 ? null : Math.round((weightedScore / totalWeight) * 100);
+  const weightedFitScore = totalWeight === 0 ? null : Math.round((weightedScore / totalWeight) * 100);
 
   for (const { factor, result } of softResults) {
     if (result.reason) reasons.push(result.reason);
@@ -223,9 +235,11 @@ function matchManufacturer(
     (criterion.status === "confirmed" ? 1 : criterion.status === "inferred" ? 0.6 : 0), 0);
   const criteriaConfidence = criteria.length === 0 ? 0 : (evidencePoints / criteria.length) * 100;
   const reportedCompleteness = positiveNumbers(manufacturer, ["profile_completeness_pct"])[0];
+  const fallbackConfidence = criteria.length === 0 ? baselineEvidenceConfidence(manufacturer) : criteriaConfidence;
   const evidenceConfidence = Math.round(reportedCompleteness === undefined
-    ? criteriaConfidence
-    : Math.min(100, criteriaConfidence * 0.7 + reportedCompleteness * 0.3));
+    ? fallbackConfidence
+    : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
+  const fitScore = weightedFitScore ?? evidenceConfidence;
 
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   return {
@@ -238,7 +252,7 @@ function matchManufacturer(
     evidenceConfidence,
     freshness: manufacturerFreshness(manufacturer),
     criteria,
-    percentage: fitScore ?? 0,
+    percentage: fitScore,
     reasons,
     matchedFields,
   };
