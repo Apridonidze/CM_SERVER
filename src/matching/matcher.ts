@@ -214,20 +214,20 @@ function scoreSoftFactor(
 function matchManufacturer(
   requirement: MatchableRequirement,
   manufacturer: ManufacturerDocument,
-): ManufacturerMatch | null {
+): ManufacturerMatch | undefined {
   const website = typeof manufacturer.website === "string" ? manufacturer.website : undefined;
   const manufacturerId = manufacturer._id.toHexString();
   const companyName = typeof manufacturer.company_name === "string" ? manufacturer.company_name : "Unknown manufacturer";
   const entityTypes = values(manufacturer, ["entity_type"]);
   if (entityTypes.length > 0 && !entityTypes.includes("contract manufacturer") && !entityTypes.includes("unknown")) {
-    return null;
+    return undefined;
   }
   const hardResults = matchingConfig.hardFilters.map((filter) => ({
     filter,
     result: applyHardFilter(filter, requirement, manufacturer),
   }));
   if (hardResults.some(({ result }) => result.applied && !result.passed)) {
-    return null;
+    return undefined;
   }
 
   const reasons = [
@@ -294,9 +294,9 @@ function matchManufacturer(
   const evidenceConfidence = Math.round(reportedCompleteness === undefined
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
-  const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : evidenceConfidence);
+  const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : null);
   
-  // Add simple matched/unmatched requirements summary
+  // Add simple unmatched requirements summary at the end
   const requestedCriteria = Object.entries({
     ...(requirement.matchingCriteria?.geography?.length ? { geography: true } : {}),
     ...(requirement.matchingCriteria?.categories?.length ? { categories: true } : {}),
@@ -307,18 +307,15 @@ function matchManufacturer(
   }).map(([k]) => k);
   
   if (requestedCriteria.length > 0) {
-    const matchedCriteria = matchedFields.filter((f) => requestedCriteria.includes(f) || f === "product-intent");
     const unmatchedCriteria = requestedCriteria.filter((c) => !matchedFields.includes(c));
-    
-    if (matchedCriteria.length > 0) {
-      reasons.push(`✓ Matched requirements: ${matchedCriteria.join(", ")}`);
-    }
     if (unmatchedCriteria.length > 0) {
       reasons.push(`✗ Unmatched requirements: ${unmatchedCriteria.join(", ")}`);
     }
   }
   
-  reasons.push(`Final score: ${fitScore}% (${weightedFitScore === null ? "fallback" : "weighted"} scoring mode)`);
+  if (fitScore !== null) {
+    reasons.push(`Final score: ${fitScore}% (${weightedFitScore === null ? "fallback" : "weighted"} scoring mode)`);
+  }
 
   return {
     manufacturerId,
@@ -330,7 +327,7 @@ function matchManufacturer(
     evidenceConfidence,
     freshness: manufacturerFreshness(manufacturer),
     criteria,
-    percentage: fitScore,
+    percentage: fitScore ?? 0,
     reasons,
     matchedFields,
   };
@@ -354,22 +351,23 @@ export async function findMatchingManufacturers(
   ]).toArray();
   const manufacturers = retrieval?.candidates ?? [];
   const candidateCount = retrieval?.total[0]?.count ?? manufacturers.length;
-  const matches: ManufacturerMatch[] = [];
+  const passed: ManufacturerMatch[] = [];
   for (const manufacturer of manufacturers) {
     const result = matchManufacturer(requirement, manufacturer);
-    if (result) matches.push(result);
+    if (result) passed.push(result);
   }
-  const sorted = matches
+  const matches = passed
+    .filter((match) => match.fitScore === null || match.fitScore > 0)
     .sort((left, right) => (right.fitScore ?? -1) - (left.fitScore ?? -1) ||
       right.evidenceConfidence - left.evidenceConfidence || left.companyName.localeCompare(right.companyName))
     .slice(0, matchingConfig.resultLimit);
 
   return {
-    matches: sorted,
+    matches,
     evaluatedCount: manufacturers.length,
     candidateCount,
     retrievalTruncated: candidateCount > manufacturers.length,
-    hardFilterPassedCount: matches.length,
-    ineligibleCount: manufacturers.length - matches.length,
+    hardFilterPassedCount: passed.length,
+    ineligibleCount: manufacturers.length - passed.length,
   };
 }

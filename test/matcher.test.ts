@@ -106,7 +106,7 @@ test("candidate retrieval uses only hard filters and deterministic freshness ord
     productName: "SPF lotions", quantity: 1_000, matchingCriteria: { categories: ["skincare"] },
   });
 
-  assert.deepEqual(pipeline[1], { $sort: { scrapedAt: -1, _id: 1 } });
+  assert.deepEqual(pipeline[0], { $sort: { scrapedAt: -1, _id: 1 } });
   assert.equal(result.candidateCount, 1);
   assert.equal(result.retrievalTruncated, false);
 });
