@@ -8,8 +8,8 @@ import { verifiedCompanyDomains } from "./domainFilter.js";
 
 import { createScraperError, type ScrapeResult, type ScrapeSiteOptions, type ScrapeSiteResult, type WebsiteImageCandidate, type WebsiteLink, type WebsiteLocation } from "./types.js";
 
-const DEFAULT_MAX_PAGES = 40;
-const DEFAULT_MAX_DEPTH = 2;
+const DEFAULT_MAX_PAGES = 80;
+const DEFAULT_MAX_DEPTH = 3;
 const DEFAULT_MAX_SITEMAPS = 20;
 const SITEMAP_DISCOVERY_MULTIPLIER = 5;
 const FRONTIER_DISCOVERY_MULTIPLIER = 10;
@@ -22,6 +22,10 @@ const HIGH_VALUE_PATH = /\/(?:products?|capabilities|services|manufactur|facilit
 const CAPABILITY_PATH = /(?:manufactur|capabilit|formulat|products?|services?)/i;
 const CAPABILITY_LABEL = /\b(?:acne|anti[ -]?aging|bag[ -]?on[ -]?valve|bov|body care|cosmetics?|face care|hair care|men'?s grooming|minoxidil|otc|pain care|pet care|pharmaceuticals?|skin care|sun care|supplements?|manufactur|capabilit|formulat)\b/i;
 const GENERIC_NAVIGATION_LABEL = /^(?:book|contact|get started|learn more|read more|request (?:a )?quote|schedule (?:a )?(?:call|consultation)|speak with us)$/i;
+
+function needsBrowserRenderForPage(text: string): boolean {
+  return text.trim().length < 900;
+}
 
 function pagePriority(value: string): number {
   try {
@@ -195,6 +199,22 @@ export async function scrapeSite(input: string, options: ScrapeSiteOptions = {})
       // only when a successful response is a thin JavaScript shell.
       if (startResult?.success && startResult.data.text.length < 800) {
         results[startIndex] = await scrape(start.toString(), options);
+      }
+    }
+
+    for (let index = 0; index < results.length; index += 1) {
+      const item = batch[index];
+      const result = results[index];
+      if (!item || !result?.success) continue;
+      if (item.depth > 1) continue;
+      if (!needsBrowserRenderForPage(result.data.text)) continue;
+      try {
+        const enriched = await scrape(item.url, options);
+        if (enriched.success && enriched.data.text.length > result.data.text.length) {
+          results[index] = enriched;
+        }
+      } catch {
+        // Keep original successful result when browser fallback enrichment fails.
       }
     }
 

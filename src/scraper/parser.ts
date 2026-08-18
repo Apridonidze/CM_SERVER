@@ -55,6 +55,20 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
     }
   });
 
+  $("li, p").each((_, element) => {
+    const text = clean($(element).text());
+    if (!text || text.length < 4 || text.length > 240) return;
+    const match = text.match(/^([^:\n]{2,80}):\s+(.{1,160})$/);
+    if (!match) return;
+    const keyPart = match[1];
+    const valuePart = match[2];
+    if (!keyPart || !valuePart) return;
+    const key = clean(keyPart).replace(/:\s*$/, "");
+    const value = clean(valuePart);
+    if (!key || !value || key === value) return;
+    fields[key] ??= value;
+  });
+
   const jsonLd: unknown[] = [];
 
   $("script[type='application/ld+json']").each((_, script) => {
@@ -134,6 +148,12 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
 
   });
 
+  $("meta[itemprop][content]").each((_, meta) => {
+    const key = $(meta).attr("itemprop");
+    const value = $(meta).attr("content");
+    if (key && value) metadata[`itemprop:${key}`] = value;
+  });
+
   const canonical = $("link[rel='canonical']").first().attr("href");
   let canonicalUrl: string | undefined;
 
@@ -179,6 +199,24 @@ export function parseGenericHtml(html: string, url: string): ScrapedData {
   $("script, style, noscript, template, svg, canvas, head").remove();
 
   const visibleText = clean($("body").text());
+  const emails = [...new Set((visibleText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []).map(clean))];
+  const phones = [...new Set((visibleText.match(/(?:\+?\d[\d\s().-]{7,}\d)/g) ?? [])
+    .map((value) => clean(value))
+    .filter((value) => /\d{7,}/.test(value.replace(/\D/g, ""))))];
+  if (emails.length > 0) fields["contact_email"] ??= emails.slice(0, 5).join(", ");
+  if (phones.length > 0) fields["contact_phone"] ??= phones.slice(0, 5).join(", ");
+
+  $("[itemprop='address'], [itemprop='location'], [class*='address'], [class*='location']").each((_, element) => {
+    const text = clean($(element).text());
+    if (!text || text.length < 8 || text.length > 260) return;
+    const fieldKey = "location_text";
+    if (!fields[fieldKey]) {
+      fields[fieldKey] = text;
+    } else if (!fields[fieldKey].includes(text)) {
+      fields[fieldKey] = `${fields[fieldKey]} | ${text}`;
+    }
+  });
+
   const result: ScrapedData = {
     title, productName,
     description: metadata.description ?? metadata["og:description"] ?? "",

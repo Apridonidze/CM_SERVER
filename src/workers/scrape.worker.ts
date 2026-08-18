@@ -30,6 +30,22 @@ const DEFAULT_JOB_LOCK_DURATION_MS = 10 * 60_000;
 const SOCIAL_FALLBACK_FIELDS = new Set([
   "company_name", "year_founded", "about_blurb", "hq_city", "hq_state", "hq_country",
 ]);
+const UNKNOWN_PLACEHOLDER = /^(?:unknown|n\/?a|na|none|null|not\s+provided|not\s+available|unspecified|tbd|nill?)$/i;
+
+function sanitizeUnknownPlaceholders<T>(value: T): T {
+  if (typeof value === "string") {
+    return (UNKNOWN_PLACEHOLDER.test(value.trim()) ? "" : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeUnknownPlaceholders(item)) as T;
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, sanitizeUnknownPlaceholders(item)]),
+    ) as T;
+  }
+  return value;
+}
 
 interface ScrapeJobData {
   mongoId: string;
@@ -291,18 +307,19 @@ async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean
       }
     }
     
-    Object.assign(document, {
-      search: buildManufacturerSearchFields(document as unknown as import("../matching/types.js").ManufacturerDocument),
+    const sanitizedDocument = sanitizeUnknownPlaceholders(document);
+    Object.assign(sanitizedDocument, {
+      search: buildManufacturerSearchFields(sanitizedDocument as unknown as import("../matching/types.js").ManufacturerDocument),
       searchVersion: MANUFACTURER_SEARCH_VERSION,
     });
 
     if (storedData) {
       await database.collection<Record<string, unknown>>("scraped-data").replaceOne(
         { _id: storedData._id },
-        document,
+        sanitizedDocument,
       );
     } else {
-      await database.collection<Record<string, unknown>>("scraped-data").insertOne(document);
+      await database.collection<Record<string, unknown>>("scraped-data").insertOne(sanitizedDocument);
     }
 
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });

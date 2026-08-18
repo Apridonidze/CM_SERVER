@@ -1,5 +1,7 @@
 import type { TaxonomyDictionary } from "./taxonomyDictionary.js";
 
+const UNKNOWN_PLACEHOLDER = /^(?:unknown|n\/?a|na|none|null|not\s+provided|not\s+available|unspecified|tbd|nill?)$/i;
+
 function canonicalFields(dictionary: TaxonomyDictionary): string[] {
   return [...new Set(dictionary.canonicalTaxonomy.map((row) => row.canonical_field)
     .filter((value): value is string => typeof value === "string" && value.trim() !== ""))];
@@ -38,6 +40,7 @@ export function unwrapNormalizedData(
 
 function sanitizeValue(value: unknown): unknown {
   if (value === null || value === undefined || value === false) return "";
+  if (typeof value === "string" && UNKNOWN_PLACEHOLDER.test(value.trim())) return "";
   if (Array.isArray(value)) return value.map(sanitizeValue).filter((item) => item !== "");
 
   if (typeof value === "object") {
@@ -52,7 +55,10 @@ function sanitizeValue(value: unknown): unknown {
 
 export function isMissingValue(value: unknown): boolean {
   if (value === null || value === undefined || value === false) return true;
-  if (typeof value === "string") return value.trim() === "";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed === "" || UNKNOWN_PLACEHOLDER.test(trimmed);
+  }
   if (Array.isArray(value)) return value.length === 0 || value.every(isMissingValue);
   if (typeof value === "object") return Object.values(value as Record<string, unknown>).every(isMissingValue);
   return false;
