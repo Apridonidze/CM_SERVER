@@ -72,7 +72,7 @@ function normalizeSourceUrl(value: string): string {
   }
 }
 
-async function clearResolvedScrapeErrors(sourceUrl: string, originalUrl: string): Promise<number> {
+async function resolveScrapeErrors(sourceUrl: string, originalUrl: string): Promise<number> {
   try {
     const database = await getDatabase();
     const variants = [...new Set([
@@ -82,13 +82,16 @@ async function clearResolvedScrapeErrors(sourceUrl: string, originalUrl: string)
       sourceUrl,
       `${sourceUrl}/`,
     ])];
-    const result = await database.collection("scrape-errors").deleteMany({
+    const result = await database.collection("scrape-errors").updateMany({
       $or: [
         { sourceUrl },
         { url: { $in: variants } },
       ],
+      resolvedAt: { $exists: false },
+    }, {
+      $set: { status: "resolved", resolvedAt: new Date() },
     });
-    return result.deletedCount;
+    return result.modifiedCount;
   } catch (error) {
     console.error(`[scrape-worker] Unable to clear resolved errors for ${sourceUrl}`, error);
     return 0;
@@ -141,7 +144,7 @@ async function recoverInterruptedClaims(): Promise<void> {
   }
 }
 
-async function processUrl(job: UrlJob, workerName: string): Promise<void> {
+async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean): Promise<void> {
   const database = await getDatabase();
   const startedAt = Date.now();
   const sourceUrl = normalizeSourceUrl(job.url);
@@ -167,7 +170,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       storedData.domainValidationVersion === 1
     ) {
       await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
-      const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
+      const clearedErrors = await resolveScrapeErrors(sourceUrl, job.url);
       if (clearedErrors > 0) {
         console.log(`[${workerName}] Cleared ${clearedErrors} resolved scrape error(s): ${sourceUrl}`);
       }
@@ -272,7 +275,7 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
     }
 
     await database.collection<UrlJob>("urls").deleteOne({ _id: job._id });
-    const clearedErrors = await clearResolvedScrapeErrors(sourceUrl, job.url);
+    const clearedErrors = await resolveScrapeErrors(sourceUrl, job.url);
 
     if (clearedErrors > 0) {
       console.log(`[${workerName}] Cleared ${clearedErrors} resolved scrape error(s): ${sourceUrl}`);
@@ -289,19 +292,24 @@ async function processUrl(job: UrlJob, workerName: string): Promise<void> {
       throw error;
     }
 
-    await database.collection("scrape-errors").insertOne({
-      url: job.url,
-      sourceUrl,
-      message,
-      failedAt: new Date(),
-    });
-    await database.collection<UrlJob>("urls").updateOne(
-      { _id: job._id },
+    const failedAt = new Date();
+    const status = finalAttempt ? "failed" : "retrying";
+    await database.collection("scrape-errors").updateOne(
+      { sourceUrl, resolvedAt: { $exists: false }, status: { $in: ["retrying", "failed"] } },
       {
-        $set: { failed: true, error: message, failedAt: new Date() },
-        $unset: { processing: "", processingAt: "" },
+        $set: { url: job.url, sourceUrl, message, status, lastFailedAt: failedAt },
+        $setOnInsert: { firstFailedAt: failedAt },
+        $inc: { attemptCount: 1 },
       },
+      { upsert: true },
     );
+    await database.collection<UrlJob>("urls").updateOne({ _id: job._id }, finalAttempt ? {
+      $set: { failed: true, error: message, failedAt },
+      $unset: { processing: "", processingAt: "", retrying: "", lastError: "" },
+    } : {
+      $set: { processing: true, processingAt: failedAt, retrying: true, lastError: message },
+      $unset: { failed: "", error: "", failedAt: "" },
+    });
 
     console.error(`[${workerName}] Failed: ${job.url} after ${Date.now() - startedAt}ms: ${message}`);
     throw error;
@@ -355,6 +363,7 @@ export function startScrapeWorkers(): () => Promise<void> {
         await processUrl(
           { _id: new ObjectId(bullJob.data.mongoId), url: bullJob.data.url },
           workerName,
+          bullJob.attemptsMade + 1 >= (bullJob.opts.attempts ?? 1),
         );
       },
       {
