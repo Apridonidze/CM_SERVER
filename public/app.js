@@ -166,6 +166,19 @@ function safeWebsite(value) {
   }
 }
 
+function manufacturerTitle(name, website) {
+  const cleaned = typeof name === "string" ? name.trim() : "";
+  if (cleaned) return cleaned;
+  if (website) {
+    try {
+      return new URL(website).hostname.replace(/^www\./i, "") || "Unknown manufacturer";
+    } catch {
+      return "Unknown manufacturer";
+    }
+  }
+  return "Unknown manufacturer";
+}
+
 function setSession(token, user) {
   state.token = token;
   state.user = user;
@@ -512,6 +525,7 @@ function renderMatches(records) {
     const created = new Date(record.createdAt).toLocaleString();
     const manufacturers = record.matches.map((match, index) => {
       const website = safeWebsite(match.website);
+      const companyTitle = manufacturerTitle(match.companyName, website);
       const hasFitScore = Object.prototype.hasOwnProperty.call(match, "fitScore");
       const fitScore = hasFitScore ? match.fitScore : match.percentage;
       const scoreLabel = Number.isFinite(fitScore) ? `${fitScore}%` : `${Number(match.evidenceConfidence || 0)}%`;
@@ -597,7 +611,7 @@ function renderMatches(records) {
       <article class="manufacturer">
         <div class="score ${fitScore === null ? "score-eligible" : ""}">${escapeHtml(scoreLabel)}</div>
         <div>
-          <h3>${escapeHtml(match.companyName)}</h3>
+          <h3>${escapeHtml(companyTitle)}</h3>
           ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
           <div class="trust-summary">
             <span>${escapeHtml(confidence)}</span>
