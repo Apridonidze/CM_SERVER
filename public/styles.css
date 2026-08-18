@@ -137,6 +137,8 @@ small { color: var(--muted); font-weight: 450; }
 .manufacturer h3 { margin: 1px 0 8px; font-size: 17px; }
 .manufacturer a { color: var(--green); font-size: 13px; font-weight: 700; text-decoration: none; }
 .manufacturer a:hover { text-decoration: underline; }
+.manufacturer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.manufacturer-details-button { font-size: 12px; padding: 6px 10px; }
 .reasons { margin: 13px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; list-style: none; }
 .reasons li { padding: 5px 8px; border-radius: 6px; background: #f0f3ef; color: #556159; font-size: 11px; }
 .trust-summary { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
@@ -174,6 +176,13 @@ small { color: var(--muted); font-weight: 450; }
 .modal-actions { margin-top: 14px; position: sticky; bottom: 0; background: white; padding-top: 12px; }
 .match-header-actions { display: flex; align-items: center; gap: 8px; }
 .edit-requirement-button { font-size: 12px; padding: 7px 11px; }
+.manufacturer-modal-panel { width: min(760px, 94vw); }
+.manufacturer-details-content { display: grid; gap: 14px; }
+.manufacturer-details-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.manufacturer-details-grid div { min-width: 0; }
+.manufacturer-details-grid dt { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.manufacturer-details-grid dd { margin: 5px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.manufacturer-details-notes { margin: 0; padding: 10px 12px; background: #f7faf7; border: 1px solid var(--line); border-radius: 10px; color: #4c5a51; font-size: 13px; line-height: 1.45; }
 
 @media (max-width: 800px) {
   .site-header { padding: 0 18px; gap: 12px; }
@@ -189,6 +198,7 @@ small { color: var(--muted); font-weight: 450; }
   .page-heading { align-items: flex-start; }
   .manufacturer { grid-template-columns: 64px 1fr; padding: 20px; }
   .requirement-parameters { grid-template-columns: 1fr; padding: 20px; }
+  .manufacturer-details-grid { grid-template-columns: 1fr; }
   .rank { display: none; }
   .modal-panel { padding: 18px; }
   .modal-header h2 { font-size: 22px; }

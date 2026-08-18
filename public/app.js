@@ -12,6 +12,7 @@ const state = {
   user: storedUser(),
   requirementsById: new Map(),
   editingRequirementId: "",
+  viewingManufacturerId: "",
 };
 let notificationTimer;
 let notificationToastTimer;
@@ -177,6 +178,63 @@ function manufacturerTitle(name, website) {
     }
   }
   return "Unknown manufacturer";
+}
+
+function closeManufacturerDetailsModal() {
+  state.viewingManufacturerId = "";
+  const modal = document.querySelector("#manufacturer-details-modal");
+  if (modal instanceof HTMLDialogElement) modal.close();
+}
+
+function manufacturerDetailRows(manufacturer) {
+  const headquarters = [manufacturer?.headquarters?.city, manufacturer?.headquarters?.state, manufacturer?.headquarters?.country]
+    .filter(Boolean)
+    .join(", ");
+  const rows = [
+    ["Company", manufacturer?.companyName],
+    ["Website", manufacturer?.website],
+    ["Headquarters", headquarters || undefined],
+    ["Categories", Array.isArray(manufacturer?.categories) ? manufacturer.categories.join(", ") : undefined],
+    ["Subcategories", Array.isArray(manufacturer?.subcategories) ? manufacturer.subcategories.join(", ") : undefined],
+    ["Formats", Array.isArray(manufacturer?.formats) ? manufacturer.formats.join(", ") : undefined],
+    ["Certifications", Array.isArray(manufacturer?.certifications) ? manufacturer.certifications.join(", ") : undefined],
+    ["MOQ band", manufacturer?.moqBand],
+    ["Annual capacity", Number.isFinite(manufacturer?.annualUnitsCapacity)
+      ? `${Number(manufacturer.annualUnitsCapacity).toLocaleString("en-US")} units`
+      : undefined],
+    ["OTC capable", typeof manufacturer?.otcCapable === "boolean" ? (manufacturer.otcCapable ? "Yes" : "No") : undefined],
+    ["Last updated", manufacturer?.lastUpdatedAt ? new Date(manufacturer.lastUpdatedAt).toLocaleString() : undefined],
+  ].filter(([, value]) => value !== undefined && value !== null && value !== "");
+
+  return rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("");
+}
+
+async function openManufacturerDetailsModal(manufacturerId, fallbackName) {
+  const modal = document.querySelector("#manufacturer-details-modal");
+  const content = document.querySelector("#manufacturer-details-content");
+  const title = document.querySelector("#manufacturer-details-title");
+  if (!(modal instanceof HTMLDialogElement) || !(content instanceof HTMLElement) || !(title instanceof HTMLElement)) return;
+
+  state.viewingManufacturerId = manufacturerId;
+  title.textContent = fallbackName || "Manufacturer details";
+  content.innerHTML = `<p class="status-panel">Loading details…</p>`;
+  if (!modal.open) modal.showModal();
+
+  try {
+    const response = await api(`/scraped-data/${manufacturerId}/summary`);
+    if (state.viewingManufacturerId !== manufacturerId) return;
+    const manufacturer = response?.manufacturer;
+    const website = safeWebsite(manufacturer?.website);
+    const heading = manufacturerTitle(manufacturer?.companyName, website);
+    title.textContent = heading;
+    content.innerHTML = `
+      <dl class="manufacturer-details-grid">${manufacturerDetailRows(manufacturer)}</dl>
+      ${manufacturer?.about ? `<p class="manufacturer-details-notes">${escapeHtml(manufacturer.about)}</p>` : ""}
+    `;
+  } catch (error) {
+    if (state.viewingManufacturerId !== manufacturerId) return;
+    content.innerHTML = `<p class="status-panel">${escapeHtml(error instanceof Error ? error.message : "Unable to load manufacturer details")}</p>`;
+  }
 }
 
 function setSession(token, user) {
@@ -612,7 +670,10 @@ function renderMatches(records) {
         <div class="score ${fitScore === null ? "score-eligible" : ""}">${escapeHtml(scoreLabel)}</div>
         <div>
           <h3>${escapeHtml(companyTitle)}</h3>
-          ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
+          <div class="manufacturer-actions">
+            ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noreferrer">Visit website ↗</a>` : ""}
+            ${match.manufacturerId ? `<button type="button" class="button button-secondary manufacturer-details-button" data-manufacturer-id="${escapeHtml(match.manufacturerId)}" data-manufacturer-name="${escapeHtml(companyTitle)}">View details</button>` : ""}
+          </div>
           <div class="trust-summary">
             <span>${escapeHtml(confidence)}</span>
             ${fitScore === null ? "<span>Score based on evidence (no fit preferences supplied)</span>" : ""}
@@ -725,6 +786,16 @@ document.querySelector("#refresh-matches").addEventListener("click", loadMatches
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
+
+  const detailsButton = target.closest(".manufacturer-details-button");
+  if (detailsButton) {
+    const manufacturerId = detailsButton.getAttribute("data-manufacturer-id") || "";
+    const manufacturerName = detailsButton.getAttribute("data-manufacturer-name") || "Manufacturer details";
+    if (!manufacturerId) return;
+    void openManufacturerDetailsModal(manufacturerId, manufacturerName);
+    return;
+  }
+
   const editButton = target.closest(".edit-requirement-button");
   if (!editButton) return;
 
@@ -744,6 +815,12 @@ document.querySelector("#edit-requirement-cancel-top")?.addEventListener("click"
 document.querySelector("#edit-requirement-modal")?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeEditRequirementModal();
+});
+document.querySelector("#manufacturer-details-close")?.addEventListener("click", closeManufacturerDetailsModal);
+document.querySelector("#manufacturer-details-close-top")?.addEventListener("click", closeManufacturerDetailsModal);
+document.querySelector("#manufacturer-details-modal")?.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeManufacturerDetailsModal();
 });
 document.querySelector("#edit-requirement-form")?.addEventListener("submit", async (event) => {
   event.preventDefault();

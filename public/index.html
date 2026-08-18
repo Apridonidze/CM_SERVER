@@ -165,6 +165,24 @@
           </footer>
         </form>
       </dialog>
+
+      <dialog id="manufacturer-details-modal" class="modal" aria-labelledby="manufacturer-details-title">
+        <section class="panel modal-panel manufacturer-modal-panel">
+          <header class="modal-header">
+            <div>
+              <span class="eyebrow">Manufacturer profile</span>
+              <h2 id="manufacturer-details-title">Manufacturer details</h2>
+            </div>
+            <button id="manufacturer-details-close-top" class="button button-quiet" type="button">Close</button>
+          </header>
+          <div id="manufacturer-details-content" class="manufacturer-details-content">
+            <p class="status-panel">Loading details…</p>
+          </div>
+          <footer class="form-actions modal-actions">
+            <button id="manufacturer-details-close" class="button button-secondary" type="button">Close</button>
+          </footer>
+        </section>
+      </dialog>
     </main>
 
     <div id="notification-toast" class="notification-toast" role="status" hidden></div>
