@@ -8,7 +8,7 @@ import type {
   MatchingResult,
   SoftScoreConfig,
 } from "./types.js";
-import { productSearchTerms } from "./searchFields.js";
+import { manufacturerCandidateQuery, productSearchTerms } from "./searchFields.js";
 
 function valueAtPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
@@ -368,18 +368,20 @@ export async function findMatchingManufacturers(
   database: Db,
   requirement: MatchableRequirement,
 ): Promise<MatchingResult> {
-  const [retrieval] = await database.collection<ManufacturerDocument>("scraped-data").aggregate<{
-    candidates: ManufacturerDocument[];
-    total: Array<{ count: number }>;
-  }>([
-    { $sort: { scrapedAt: -1, _id: 1 } },
-    { $facet: {
-      candidates: [{ $limit: matchingConfig.candidateLimit }],
-      total: [{ $count: "count" }],
-    } },
-  ]).toArray();
-  const manufacturers = retrieval?.candidates ?? [];
-  const candidateCount = retrieval?.total[0]?.count ?? manufacturers.length;
+  const collection = database.collection<ManufacturerDocument>("scraped-data");
+  const exactQuery = manufacturerCandidateQuery(requirement.matchingCriteria);
+  const exactCandidates = await collection.find(exactQuery).sort({ scrapedAt: -1, _id: 1 }).limit(matchingConfig.candidateLimit).toArray();
+
+  let manufacturers = exactCandidates;
+  if (manufacturers.length < matchingConfig.candidateLimit) {
+    const fallbackCandidates = await collection.find({ _id: { $nin: exactCandidates.map((candidate) => candidate._id) } })
+      .sort({ scrapedAt: -1, _id: 1 })
+      .limit(matchingConfig.candidateLimit - manufacturers.length)
+      .toArray();
+    manufacturers = [...manufacturers, ...fallbackCandidates];
+  }
+
+  const candidateCount = await collection.countDocuments(exactQuery);
   const passed: ManufacturerMatch[] = [];
   for (const manufacturer of manufacturers) {
     const result = matchManufacturer(requirement, manufacturer);
@@ -395,7 +397,7 @@ export async function findMatchingManufacturers(
     matches,
     evaluatedCount: manufacturers.length,
     candidateCount,
-    retrievalTruncated: candidateCount > manufacturers.length,
+    retrievalTruncated: candidateCount > exactCandidates.length,
     hardFilterPassedCount: passed.length,
     ineligibleCount: manufacturers.length - passed.length,
   };

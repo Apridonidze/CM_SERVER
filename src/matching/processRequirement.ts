@@ -112,7 +112,7 @@ async function performRequirementMatching(
         { upsert: true },
       );
     }
-    if (requirement.lastMatchedAt) {
+    if (matching.matches.length > 0) {
       try {
         await createNewMatchNotifications(
           database, requirement.userId, requirement._id, requirement.productName,

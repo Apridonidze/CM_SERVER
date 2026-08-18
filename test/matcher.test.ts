@@ -88,15 +88,27 @@ test("match trust metadata reports inferred, contradictory, and freshness states
   assert.ok(result.evidenceConfidence >= 0 && result.evidenceConfidence <= 100);
 });
 
-test("candidate retrieval uses only hard filters and deterministic freshness ordering", async () => {
-  let pipeline: Record<string, unknown>[] = [];
-  const candidate = manufacturer({ categories: ["skincare"] });
+test("candidate retrieval uses indexed search fields and a fallback scan", async () => {
+  const exactCandidate = manufacturer({ categories: ["skincare"], scrapedAt: new Date("2026-08-18T00:00:00Z") });
+  const fallbackCandidate = manufacturer({ categories: ["haircare"], scrapedAt: new Date("2026-08-17T00:00:00Z") });
+  let exactQuery: Record<string, unknown> | undefined;
+  let fallbackQuery: Record<string, unknown> | undefined;
   const database = {
     collection() {
       return {
-        aggregate(value: Record<string, unknown>[]) {
-          pipeline = value;
-          return { toArray: async () => [{ candidates: [candidate], total: [{ count: 1 }] }] };
+        find(query: Record<string, unknown>) {
+          if (!exactQuery) exactQuery = query;
+          else fallbackQuery = query;
+          const result = query === exactQuery ? [exactCandidate] : [fallbackCandidate];
+          return {
+            sort() { return this; },
+            limit() { return this; },
+            toArray: async () => result,
+          };
+        },
+        countDocuments: async (query: Record<string, unknown>) => {
+          assert.equal(query, exactQuery);
+          return 1;
         },
       };
     },
@@ -106,16 +118,32 @@ test("candidate retrieval uses only hard filters and deterministic freshness ord
     productName: "SPF lotions", quantity: 1_000, matchingCriteria: { categories: ["skincare"] },
   });
 
-  assert.deepEqual(pipeline[0], { $sort: { scrapedAt: -1, _id: 1 } });
+  assert.deepEqual(exactQuery, { $and: [{ "search.categories": { $in: ["skincare"] } }] });
+  assert.deepEqual(fallbackQuery, { _id: { $nin: [exactCandidate._id] } });
   assert.equal(result.candidateCount, 1);
+  assert.equal(result.evaluatedCount, 2);
   assert.equal(result.retrievalTruncated, false);
 });
 
 test("zero-percent soft matches are excluded from ranked results", async () => {
   const candidate = manufacturer({ certifications: ["GMP"], formats: ["serum"] });
-  const database = { collection: () => ({
-    aggregate: () => ({ toArray: async () => [{ candidates: [candidate], total: [{ count: 1 }] }] }),
-  }) } as unknown as Db;
+  let callCount = 0;
+  const database = {
+    collection() {
+      return {
+        find() {
+          callCount += 1;
+          const result = callCount === 1 ? [candidate] : [];
+          return {
+            sort() { return this; },
+            limit() { return this; },
+            toArray: async () => result,
+          };
+        },
+        countDocuments: async () => 0,
+      };
+    },
+  } as unknown as Db;
 
   const result = await findMatchingManufacturers(database, {
     productName: "face cream", quantity: 1_000,

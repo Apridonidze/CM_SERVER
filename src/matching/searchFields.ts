@@ -118,3 +118,20 @@ export function manufacturerHardFilterQuery(criteria: MatchingCriteria | undefin
   });
   return clauses.length === 0 ? {} : { $and: clauses };
 }
+
+export function manufacturerCandidateQuery(criteria: MatchingCriteria | undefined): Record<string, unknown> {
+  if (!criteria) return {};
+
+  const clauses: Record<string, unknown>[] = [];
+  const addOverlap = (field: string, required: string[] | undefined) => {
+    const normalized = normalizedRequirementValues(required);
+    if (normalized.length > 0) clauses.push({ [`search.${field}`]: { $in: normalized } });
+  };
+
+  addOverlap("geography", criteria.geography);
+  addOverlap("categories", criteria.categories);
+  addOverlap("moqBands", criteria.moqBands);
+  if (criteria.otcRequired) clauses.push({ "search.otcCapable": true });
+
+  return clauses.length === 0 ? {} : { $and: clauses };
+}
