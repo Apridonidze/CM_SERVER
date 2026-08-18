@@ -249,17 +249,30 @@ async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean
     const canonicalData: Record<string, unknown> = { ...finalData, website: sourceUrl };
     Object.assign(canonicalData, applyFacilityEvidence(canonicalData, facilityEvidence));
     Object.assign(canonicalData, applyCapacityEvidence(canonicalData, capacityEvidence));
-    delete canonicalData.linkedin_url;
     canonicalData.domains = scraped.data.observedDomains ?? [];
 
-    const document = {
+    // Preserve additional scraped data alongside canonical fields
+    const document: Record<string, unknown> = {
       ...canonicalData,
       socialLinks: socialProfiles,
       capabilityNavigationLinks: scraped.data.navigationLinks ?? [],
+      scrapedMetadata: scraped.data.metadata ?? {},
+      scrapedLocations: scraped.data.locations ?? [],
       domainValidationVersion: 1,
       sourceUrl,
       scrapedAt: new Date(),
     };
+    
+    // Include raw scraped fields/tables/jsonLd from full ScrapedData (not available from WebsiteData)
+    if ("fields" in scraped.data) {
+      document.scrapedFields = scraped.data.fields ?? {};
+    }
+    if ("tables" in scraped.data) {
+      document.scrapedTables = scraped.data.tables ?? [];
+    }
+    if ("jsonLd" in scraped.data) {
+      document.scrapedJsonLd = scraped.data.jsonLd ?? [];
+    }
     Object.assign(document, {
       search: buildManufacturerSearchFields(document as unknown as import("../matching/types.js").ManufacturerDocument),
       searchVersion: MANUFACTURER_SEARCH_VERSION,
