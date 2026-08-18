@@ -12,7 +12,7 @@ import validateJwt from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 
 const authRouter = Router();
-const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$/;
+const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]{2,49}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOGIN_LOCK_MS = 15 * 60_000;
 const RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,500}$/;
