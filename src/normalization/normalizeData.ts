@@ -12,6 +12,7 @@ import { filterScrapedWebsiteData } from "./filterRelevantText.js";
 import { findSynonymCandidates, getLearnedSynonyms, saveLearnedSynonyms } from "./learnedSynonyms.js";
 import { getTaxonomyDictionary, serializeRelevantTaxonomyDictionary } from "./taxonomyDictionary.js";
 import { applyTaxonomyMatches, extractTaxonomyMatches } from "./taxonomyMatches.js";
+import { parseModelJsonObject } from "./modelJson.js";
 
 const builtPromptPath = fileURLToPath(new URL("../prompts/DATA_NORMALIZATION_PROMPT.md", import.meta.url));
 const sourcePromptPath = resolve(process.cwd(), "src/prompts/DATA_NORMALIZATION_PROMPT.md");
@@ -27,8 +28,9 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const capacityEvidence = extractCapacityEvidence(scrapedData.text);
 
     const completion = await groq.chat.completions.create({
-        model: process.env.NORMALIZATION_MODEL?.trim() || "qwen/qwen3.6-27b",
-        response_format: { type: "json_object" },
+        model: process.env.NORMALIZATION_MODEL?.trim() || "openai/gpt-oss-20b",
+        temperature: 0,
+        reasoning_effort: "low",
 
         messages: [
             {
@@ -45,10 +47,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     const content = completion.choices[0]?.message.content;
     if (!content) throw new Error("The normalization model returned an empty response");
 
-    const normalized: unknown = JSON.parse(content);
-    if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
-        throw new Error("The normalization model did not return a JSON object");
-    };
+    const normalized = parseModelJsonObject(content);
 
     const candidates = findSynonymCandidates(normalized);
     const sourceUrl = "url" in scrapedData ? scrapedData.url : scrapedData.canonicalUrl ?? "";
@@ -58,7 +57,7 @@ export async function normalizeData(scrapedData: ScrapedData | WebsiteData): Pro
     if (learnedCount > 0) console.log(`[normalizer] Learned ${learnedCount} validated synonym mapping(s)`);
 
     return applyTaxonomyMatches(
-        unwrapNormalizedData(normalized as Record<string, unknown>, dictionary),
+        unwrapNormalizedData(normalized, dictionary),
         taxonomyMatches,
     );
     
