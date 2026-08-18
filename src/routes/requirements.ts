@@ -209,4 +209,205 @@ requirementsRouter.post("/", validateJwt, requirePermission("requirements:write"
   }
 });
 
+requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:write"), async (req, res) => {
+  const requirementId = typeof req.params.id === "string" ? req.params.id : undefined;
+  
+  if (!requirementId || !/^[0-9a-f]{24}$/i.test(requirementId)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: "Invalid requirement ID" },
+    });
+    return;
+  }
+
+  const {
+    productName,
+    quantity,
+    unit,
+    description,
+    specifications,
+    targetPrice,
+    currency,
+    requiredBy,
+    matchingCriteria: rawMatchingCriteria,
+  } = req.body ?? {};
+
+  // Validate fields that are provided
+  if (productName !== undefined && (typeof productName !== "string" || productName.trim() === "" || productName.trim().length > 500)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "productName" must be between 1 and 500 characters' },
+    });
+    return;
+  }
+
+  if (quantity !== undefined && (typeof quantity !== "number" || !Number.isFinite(quantity) || quantity <= 0)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "quantity" must be a positive number' },
+    });
+    return;
+  }
+
+  if ((unit !== undefined && !isOptionalString(unit)) || (unit?.length ?? 0) > 100) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "unit" is invalid or too long' },
+    });
+    return;
+  }
+
+  if ((description !== undefined && !isOptionalString(description)) || (description?.length ?? 0) > 10_000) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "description" is invalid or too long' },
+    });
+    return;
+  }
+
+  if (specifications !== undefined && (specifications !== null && !isPlainObject(specifications))) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "specifications" must be an object' },
+    });
+    return;
+  }
+
+  if (specifications !== undefined && JSON.stringify(specifications).length > 50_000) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "specifications" must not exceed 50,000 characters' },
+    });
+    return;
+  }
+
+  if (
+    targetPrice !== undefined &&
+    (typeof targetPrice !== "number" || !Number.isFinite(targetPrice) || targetPrice < 0)
+  ) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "targetPrice" must be a non-negative number' },
+    });
+    return;
+  }
+
+  if (currency !== undefined && (typeof currency !== "string" || !/^[A-Za-z]{3}$/.test(currency))) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: 'Field "currency" must be a three-letter currency code' },
+    });
+    return;
+  }
+
+  let requiredByDate: Date | undefined;
+  if (requiredBy !== undefined) {
+    if (typeof requiredBy !== "string" || Number.isNaN(Date.parse(requiredBy))) {
+      res.status(400).json({
+        success: false,
+        error: { type: "INVALID_REQUEST", message: 'Field "requiredBy" must be a valid date string' },
+      });
+      return;
+    }
+    requiredByDate = new Date(requiredBy);
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
+    if (requiredByDate < todayUtc) {
+      res.status(400).json({
+        success: false,
+        error: { type: "INVALID_REQUEST", message: 'Field "requiredBy" must be today or a future date' },
+      });
+      return;
+    }
+  }
+
+  let matchingCriteria: MatchingCriteria | undefined;
+  if (rawMatchingCriteria !== undefined) {
+    try {
+      matchingCriteria = parseMatchingCriteria(rawMatchingCriteria);
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        error: {
+          type: "INVALID_REQUEST",
+          message: error instanceof Error ? error.message : "Invalid matching criteria",
+        },
+      });
+      return;
+    }
+  }
+
+  try {
+    const database = await getDatabase();
+    const id = new ObjectId(requirementId as string);
+    
+    // Fetch the existing requirement to verify ownership
+    const existing = await database.collection("requirements").findOne({
+      _id: id,
+      userId: new ObjectId(req.user!.id),
+    });
+
+    if (!existing) {
+      res.status(404).json({
+        success: false,
+        error: { type: "NOT_FOUND", message: "Requirement not found" },
+      });
+      return;
+    }
+
+    const now = new Date();
+    const updateDoc: Record<string, unknown> = { updatedAt: now };
+
+    if (productName !== undefined) updateDoc.productName = productName.trim();
+    if (quantity !== undefined) updateDoc.quantity = quantity;
+    if (unit !== undefined) updateDoc.unit = unit === undefined ? undefined : unit.trim();
+    if (description !== undefined) updateDoc.description = description === undefined ? undefined : description.trim();
+    if (specifications !== undefined) updateDoc.specifications = specifications;
+    if (targetPrice !== undefined) updateDoc.targetPrice = targetPrice;
+    if (currency !== undefined) updateDoc.currency = currency.toUpperCase();
+    if (requiredByDate !== undefined) updateDoc.requiredBy = requiredByDate;
+    if (matchingCriteria !== undefined) updateDoc.matchingCriteria = matchingCriteria;
+
+    // If matchingCriteria changed, rebuild search fields and trigger re-matching
+    const criteriaChanged = matchingCriteria !== undefined;
+    if (criteriaChanged) {
+      updateDoc.matchingSearch = buildRequirementSearchFields(matchingCriteria);
+      updateDoc.matchingSearchVersion = REQUIREMENT_SEARCH_VERSION;
+      updateDoc.matchingStatus = "pending";
+      updateDoc.matchingQueuedAt = now;
+    }
+
+    await database.collection("requirements").updateOne(
+      { _id: id },
+      { $set: updateDoc },
+    );
+
+    // Trigger re-matching if criteria changed
+    if (criteriaChanged) {
+      try {
+        await enqueueRequirementMatching(id.toHexString());
+      } catch (queueError) {
+        console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
+      }
+    }
+
+    const updated = await database.collection("requirements").findOne({ _id: id });
+    const requirement = updated ? { id: updated._id.toHexString(), ...updated } : null;
+
+    res.json({
+      success: true,
+      requirement,
+      matching: criteriaChanged ? { status: "pending" } : { status: "unchanged" },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        type: "DATABASE_ERROR",
+        message: error instanceof Error ? error.message : "Unable to update requirement",
+      },
+    });
+  }
+});
+
 export default requirementsRouter;

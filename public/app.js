@@ -463,10 +463,22 @@ function displayDate(value) {
 function renderUnmatchedRequirements(requirements) {
   const section = document.querySelector("#unmatched-section");
   const list = document.querySelector("#unmatched-list");
-  const unmatched = requirements.filter((requirement) =>
-    requirement.matchingStatus === "completed" && Number(requirement.matchCount || 0) === 0);
+  const unmatched = requirements.filter((requirement) => {
+    // Show requirements that completed matching with 0 matches
+    const isCompleted = requirement.matchingStatus === "completed";
+    const hasNoMatches = Number(requirement.matchCount ?? 0) === 0;
+    const matches = isCompleted && hasNoMatches;
+    
+    if (!matches) {
+      console.log(`[unmatched filter] ${requirement.productName}: status=${requirement.matchingStatus}, matchCount=${requirement.matchCount}, matches=${matches}`);
+    }
+    
+    return matches;
+  });
 
   section.hidden = unmatched.length === 0;
+  console.log(`[renderUnmatchedRequirements] Found ${unmatched.length} unmatched requirements out of ${requirements.length} total`);
+  
   list.innerHTML = unmatched.map((requirement) => {
     const criteria = requirement.matchingCriteria || {};
     const parameters = [
@@ -500,6 +512,7 @@ async function loadMatches() {
   status.textContent = "Loading matches…";
   try {
     const [matchingData, requirementData] = await Promise.all([api("/matching"), api("/requirements")]);
+    console.log(`[loadMatches] Received ${(requirementData.requirements || []).length} requirements:`, requirementData.requirements);
     renderMatches(matchingData.matching || []);
     renderUnmatchedRequirements(requirementData.requirements || []);
   } catch (error) {
