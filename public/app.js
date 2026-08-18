@@ -679,19 +679,22 @@ function renderMatches(records) {
         const matched = item.matched || status === "confirmed" || status === "inferred";
         const noManufacturerEvidence = hasRequestedValue && status === "missing";
 
-        const stateClass = !hasRequestedValue || noManufacturerEvidence
+        const autoPass = !hasRequestedValue;
+        const stateClass = noManufacturerEvidence
           ? "reason-neutral"
-          : matched
+          : (autoPass || matched)
             ? "reason-matched"
             : "reason-unmatched";
-        const marker = !hasRequestedValue || noManufacturerEvidence
+        const marker = noManufacturerEvidence
           ? "•"
-          : matched
+          : (autoPass || matched)
             ? "✓"
             : "✗";
         const detail = noManufacturerEvidence
           ? `${item.value} (manufacturer info: Not provided)`
-          : item.value;
+          : autoPass
+            ? "Not provided by user (auto-pass)"
+            : item.value;
 
         return `<li class="${stateClass}">${marker} <b>${escapeHtml(item.label)}:</b> ${escapeHtml(detail)}</li>`;
       }).join("");

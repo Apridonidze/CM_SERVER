@@ -250,6 +250,12 @@ function matchManufacturer(
     if (result.reason) reasons.push(`${result.reason} · weight ${factor.weight}% · contribution ${Math.round(result.ratio * factor.weight)} pts`);
     if (result.ratio > 0) matchedFields.push(factor.key);
   }
+  for (const { filter, result } of hardResults) {
+    if (!result.applied) reasons.push(`Hard filter auto-pass (${filter.label}): requirement not provided by user`);
+  }
+  for (const { factor, result } of allSoftResults) {
+    if (!result.applied) reasons.push(`Fit preference auto-pass (${factor.label}): preference not provided by user`);
+  }
   for (const { result } of allSoftResults) {
     if (!result.applied && result.reason) reasons.push(result.reason);
   }
