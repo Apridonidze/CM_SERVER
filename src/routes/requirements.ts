@@ -470,4 +470,54 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
   }
 });
 
+requirementsRouter.delete("/:id", validateJwt, requirePermission("requirements:write"), async (req, res) => {
+  const requirementId = typeof req.params.id === "string" ? req.params.id : undefined;
+
+  if (!requirementId || !/^[0-9a-f]{24}$/i.test(requirementId)) {
+    res.status(400).json({
+      success: false,
+      error: { type: "INVALID_REQUEST", message: "Invalid requirement ID" },
+    });
+    return;
+  }
+
+  try {
+    const database = await getDatabase();
+    const id = new ObjectId(requirementId);
+    const userId = new ObjectId(req.user!.id);
+
+    const [requirementDeleteResult, matchingDeleteResult, notificationsDeleteResult] = await Promise.all([
+      database.collection("requirements").deleteOne({ _id: id, userId }),
+      database.collection("matching").deleteMany({ requirementId: id, userId }),
+      database.collection("notifications").deleteMany({ requirementId: id, userId }),
+    ]);
+
+    const deletedSomething =
+      requirementDeleteResult.deletedCount > 0 ||
+      matchingDeleteResult.deletedCount > 0 ||
+      notificationsDeleteResult.deletedCount > 0;
+
+    if (!deletedSomething) {
+      res.status(404).json({
+        success: false,
+        error: { type: "NOT_FOUND", message: "Requirement not found" },
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      deleted: { requirementId: id.toHexString() },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        type: "DATABASE_ERROR",
+        message: error instanceof Error ? error.message : "Unable to delete requirement",
+      },
+    });
+  }
+});
+
 export default requirementsRouter;

@@ -90,6 +90,7 @@ small { color: var(--muted); font-weight: 450; }
 .button-primary { background: var(--green); color: white; }
 .button-primary:hover { background: var(--green-dark); }
 .button-secondary { background: var(--green-soft); color: var(--green-dark); }
+.button-danger { background: #fdecea; color: #b42318; border: 1px solid #f4b8b1; }
 .button-quiet { padding: 8px 12px; background: transparent; color: var(--green); border: 1px solid var(--line); }
 .button-wide { width: 100%; }
 .oauth-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
@@ -143,6 +144,7 @@ small { color: var(--muted); font-weight: 450; }
 .reasons li { padding: 5px 8px; border-radius: 6px; background: #f0f3ef; color: #556159; font-size: 11px; }
 .reasons li.reason-matched { color: #0e7a52; background: #e7f7ef; border: 1px solid #b9ebd3; }
 .reasons li.reason-unmatched { color: #b42318; background: #fdecea; border: 1px solid #f4b8b1; }
+.reasons li.reason-neutral { color: #5f6975; background: #eef1f4; border: 1px solid #d6dde5; }
 .reasons-details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .reasons-details summary { color: var(--green); cursor: pointer; font-size: 12px; font-weight: 750; }
 .reasons.reasons-column { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
@@ -182,6 +184,7 @@ small { color: var(--muted); font-weight: 450; }
 .modal-actions { margin-top: 14px; position: sticky; bottom: 0; background: white; padding-top: 12px; }
 .match-header-actions { display: flex; align-items: center; gap: 8px; }
 .edit-requirement-button { font-size: 12px; padding: 7px 11px; }
+.delete-requirement-button { font-size: 12px; padding: 7px 11px; }
 .manufacturer-modal-panel { width: min(760px, 94vw); }
 .manufacturer-details-content { display: grid; gap: 14px; }
 .manufacturer-details-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }

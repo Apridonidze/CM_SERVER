@@ -484,8 +484,13 @@ function setDateInputValue(input, value) {
 
 function setMultiSelectValues(select, values) {
   if (!select) return;
-  const selected = new Set(Array.isArray(values) ? values.map((item) => String(item)) : []);
-  [...select.options].forEach((option) => { option.selected = selected.has(option.value) || selected.has(option.textContent); });
+  const normalize = (value) => String(value ?? "").trim().toLowerCase();
+  const selected = new Set(Array.isArray(values) ? values.map((item) => normalize(item)) : []);
+  [...select.options].forEach((option) => {
+    const byValue = normalize(option.value);
+    const byText = normalize(option.textContent);
+    option.selected = selected.has(byValue) || selected.has(byText);
+  });
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
@@ -493,6 +498,22 @@ function closeEditRequirementModal() {
   const modal = document.querySelector("#edit-requirement-modal");
   if (modal?.open) modal.close();
   state.editingRequirementId = "";
+}
+
+async function deleteRequirement(requirementId) {
+  const requirement = state.requirementsById.get(requirementId);
+  const name = requirement?.productName || "this requirement";
+  const confirmed = window.confirm(`Delete "${name}"? This will also remove saved matches and related notifications.`);
+  if (!confirmed) return;
+
+  try {
+    await api(`/requirements/${requirementId}`, { method: "DELETE" });
+    state.requirementsById.delete(requirementId);
+    showNotificationToast("Requirement deleted.");
+    await loadMatches();
+  } catch (error) {
+    showNotificationToast(error instanceof Error ? error.message : "Unable to delete requirement");
+  }
 }
 
 function openEditRequirementModal(requirement) {
@@ -593,6 +614,11 @@ function renderMatches(records) {
         ? ` · checked ${new Date(match.freshness.lastConfirmedAt).toLocaleDateString()}` : "";
       const criteria = Array.isArray(match.criteria) ? match.criteria : [];
       const matchedFields = Array.isArray(match.matchedFields) ? match.matchedFields : [];
+      const criterionStatusByKey = new Map(
+        criteria
+          .filter((criterion) => criterion && typeof criterion.key === "string")
+          .map((criterion) => [String(criterion.key), String(criterion.status || "")]),
+      );
       
       // Get requirement data from state
       const requirement = state.requirementsById.get(requirementId);
@@ -646,9 +672,29 @@ function renderMatches(records) {
         },
       ];
 
-      const reasonsListHtml = criteriaReasons.map((item) => `<li class="${item.matched ? "reason-matched" : "reason-unmatched"}">
-        ${item.matched ? "✓" : "✗"} <b>${escapeHtml(item.label)}:</b> ${escapeHtml(item.value)}
-      </li>`).join("");
+      const reasonsListHtml = criteriaReasons.map((item) => {
+        const criterionKey = item.key === "category" ? "categories" : item.key;
+        const status = criterionStatusByKey.get(criterionKey);
+        const hasRequestedValue = item.value !== "Not provided";
+        const matched = item.matched || status === "confirmed" || status === "inferred";
+        const noManufacturerEvidence = hasRequestedValue && status === "missing";
+
+        const stateClass = !hasRequestedValue || noManufacturerEvidence
+          ? "reason-neutral"
+          : matched
+            ? "reason-matched"
+            : "reason-unmatched";
+        const marker = !hasRequestedValue || noManufacturerEvidence
+          ? "•"
+          : matched
+            ? "✓"
+            : "✗";
+        const detail = noManufacturerEvidence
+          ? `${item.value} (manufacturer info: Not provided)`
+          : item.value;
+
+        return `<li class="${stateClass}">${marker} <b>${escapeHtml(item.label)}:</b> ${escapeHtml(detail)}</li>`;
+      }).join("");
       return `
       <article class="manufacturer">
         <div class="score ${fitScore === null ? "score-eligible" : ""}">${escapeHtml(scoreLabel)}</div>
@@ -683,6 +729,7 @@ function renderMatches(records) {
         <div><h2>${escapeHtml(record.productName)}</h2><p>${escapeHtml(record.quantity)} units${record.requiredBy ? ` · delivery ${escapeHtml(displayDate(record.requiredBy))}` : ""} · ${escapeHtml(created)} · ${escapeHtml(record.evaluatedCount)} evaluated · ${escapeHtml(record.hardFilterPassedCount ?? record.matches.length)} eligible${Number.isFinite(record.ineligibleCount) ? ` · ${escapeHtml(record.ineligibleCount)} ineligible` : ""}${record.retrievalTruncated ? ` · relevance-ranked from ${escapeHtml(record.candidateCount)} candidates` : ""}</p></div>
         <div class="match-header-actions">
           ${requirementId ? `<button type="button" class="button button-secondary edit-requirement-button" data-requirement-id="${escapeHtml(requirementId)}" data-source="matching">Edit</button>` : ""}
+          ${requirementId ? `<button type="button" class="button button-danger delete-requirement-button" data-requirement-id="${escapeHtml(requirementId)}">Delete</button>` : ""}
           <span class="match-count">${record.matches.length} match${record.matches.length === 1 ? "" : "es"}</span>
         </div>
       </header>
@@ -741,6 +788,7 @@ function renderUnmatchedRequirements(requirements, matchingRecords = []) {
         <div><h2>${escapeHtml(requirement.productName)}</h2><p>Submitted ${escapeHtml(new Date(requirement.createdAt).toLocaleString())}</p></div>
         <div class="match-header-actions">
           <button type="button" class="button button-secondary edit-requirement-button" data-requirement-id="${escapeHtml(requirement.id)}" data-source="requirement">Edit</button>
+          <button type="button" class="button button-danger delete-requirement-button" data-requirement-id="${escapeHtml(requirement.id)}">Delete</button>
           <span class="match-count no-match-count">0 matches</span>
         </div>
       </header>
@@ -779,6 +827,14 @@ document.addEventListener("click", (event) => {
     const manufacturerName = detailsButton.getAttribute("data-manufacturer-name") || "Manufacturer details";
     if (!manufacturerId) return;
     void openManufacturerDetailsModal(manufacturerId, manufacturerName);
+    return;
+  }
+
+  const deleteButton = target.closest(".delete-requirement-button");
+  if (deleteButton) {
+    const requirementId = deleteButton.getAttribute("data-requirement-id") || "";
+    if (!requirementId) return;
+    void deleteRequirement(requirementId);
     return;
   }
 

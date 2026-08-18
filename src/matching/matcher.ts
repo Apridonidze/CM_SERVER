@@ -294,7 +294,14 @@ function matchManufacturer(
   const evidenceConfidence = Math.round(reportedCompleteness === undefined
     ? fallbackConfidence
     : Math.min(100, fallbackConfidence * 0.7 + reportedCompleteness * 0.3));
-  const fitScore = weightedFitScore ?? (intent.score > 0 ? intent.score : null);
+  const noExplicitCriteria = appliedHardFilterCount === 0 && softResults.length === 0;
+  const fitScore = noExplicitCriteria
+    ? 100
+    : (weightedFitScore ?? (intent.score > 0 ? intent.score : null));
+
+  if (noExplicitCriteria) {
+    reasons.push("No hard filters or fit preferences were provided; baseline fit score set to 100%.");
+  }
   
   // Add simple unmatched requirements summary at the end
   const requestedCriteria = Object.entries({
@@ -314,7 +321,10 @@ function matchManufacturer(
   }
   
   if (fitScore !== null) {
-    reasons.push(`Final score: ${fitScore}% (${weightedFitScore === null ? "fallback" : "weighted"} scoring mode)`);
+    const scoreMode = noExplicitCriteria
+      ? "baseline"
+      : (weightedFitScore === null ? "fallback" : "weighted");
+    reasons.push(`Final score: ${fitScore}% (${scoreMode} scoring mode)`);
   }
 
   return {
