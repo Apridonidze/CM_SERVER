@@ -497,13 +497,17 @@ function renderMatches(records) {
   const list = document.querySelector("#matches-list");
   const status = document.querySelector("#matches-status");
   list.innerHTML = "";
-  if (!records.length) {
+  
+  // Filter to only show records with matches
+  const recordsWithMatches = records.filter((record) => record.matches.length > 0);
+  
+  if (!recordsWithMatches.length) {
     status.hidden = false;
     status.textContent = "No saved matches yet. Submit a requirement to build your first shortlist.";
     return;
   }
   status.hidden = true;
-  list.innerHTML = records.map((record) => {
+  list.innerHTML = recordsWithMatches.map((record) => {
     const requirementId = normalizeRequirementId(record.requirementId);
     const created = new Date(record.createdAt).toLocaleString();
     const manufacturers = record.matches.map((match, index) => {
@@ -566,12 +570,20 @@ function displayDate(value) {
   return Number.isNaN(date.getTime()) ? dateOnly : date.toLocaleDateString();
 }
 
-function renderUnmatchedRequirements(requirements) {
+function renderUnmatchedRequirements(requirements, matchingRecords = []) {
   const section = document.querySelector("#unmatched-section");
   const list = document.querySelector("#unmatched-list");
-  const unmatched = requirements.filter((requirement) =>
-    requirement.matchingStatus === "completed" && Number(requirement.matchCount ?? 0) === 0,
-  );
+  
+  // Get requirement IDs that have matching records with 0 matches
+  const matchingRecordsMap = new Map(matchingRecords.map((record) => [normalizeRequirementId(record.requirementId), record]));
+  
+  const unmatched = requirements.filter((requirement) => {
+    const record = matchingRecordsMap.get(normalizeRequirementId(requirement.id));
+    // Show in no-matches section if:
+    // 1. Matching completed but no matches found
+    // 2. OR matching hasn't started/completed yet
+    return requirement.matchingStatus === "completed" && Number(requirement.matchCount ?? 0) === 0;
+  });
 
   section.hidden = unmatched.length === 0;
   list.innerHTML = unmatched.map((requirement) => {
@@ -611,9 +623,10 @@ async function loadMatches() {
   try {
     const [matchingData, requirementData] = await Promise.all([api("/matching"), api("/requirements")]);
     const requirements = requirementData.requirements || [];
+    const matchingRecords = matchingData.matching || [];
     state.requirementsById = new Map(requirements.map((requirement) => [normalizeRequirementId(requirement.id), requirement]));
-    renderMatches(matchingData.matching || []);
-    renderUnmatchedRequirements(requirements);
+    renderMatches(matchingRecords);
+    renderUnmatchedRequirements(requirements, matchingRecords);
   } catch (error) {
     status.textContent = error.message;
   }
