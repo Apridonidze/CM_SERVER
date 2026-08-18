@@ -423,15 +423,30 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
       } catch (queueError) {
         console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
       }
-      await database.collection("notifications").insertOne({
-        userId: new ObjectId(req.user!.id),
-        requirementId: id,
-        type: "requirement-rematch-pending",
-        productName: String(updateDoc.productName ?? existing.productName),
-        title: "Requirement update received",
-        message: "Rematching is still running. You will be notified as soon as it completes.",
-        createdAt: new Date(),
-      });
+      const now = new Date();
+      await database.collection("notifications").updateOne(
+        {
+          userId: new ObjectId(req.user!.id),
+          requirementId: id,
+          manufacturerId: "__requirement-rematch-pending__",
+        },
+        {
+          $set: {
+            type: "requirement-rematch-pending",
+            productName: String(updateDoc.productName ?? existing.productName),
+            title: "Requirement update received",
+            message: "Rematching is still running. You will be notified as soon as it completes.",
+            createdAt: now,
+          },
+          $unset: { readAt: "" },
+          $setOnInsert: {
+            userId: new ObjectId(req.user!.id),
+            requirementId: id,
+            manufacturerId: "__requirement-rematch-pending__",
+          },
+        },
+        { upsert: true },
+      );
     }
 
     const updated = await database.collection("requirements").findOne({ _id: id });

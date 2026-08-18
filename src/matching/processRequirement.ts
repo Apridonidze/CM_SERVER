@@ -86,17 +86,31 @@ async function performRequirementMatching(
     );
     if (requirement.matchingTrigger === "requirement-edit") {
       const count = matching.matches.length;
-      await database.collection("notifications").insertOne({
-        userId: requirement.userId,
-        requirementId: requirement._id,
-        type: "requirement-rematch-complete",
-        productName: requirement.productName,
-        title: "Requirement rematch complete",
-        message: count > 0
-          ? `${count} manufacturer match${count === 1 ? "" : "es"} found for ${requirement.productName}.`
-          : `Rematch completed for ${requirement.productName}, but no manufacturers matched all hard filters.`,
-        createdAt: now,
-      });
+      await database.collection("notifications").updateOne(
+        {
+          userId: requirement.userId,
+          requirementId: requirement._id,
+          manufacturerId: "__requirement-rematch-complete__",
+        },
+        {
+          $set: {
+            type: "requirement-rematch-complete",
+            productName: requirement.productName,
+            title: "Requirement rematch complete",
+            message: count > 0
+              ? `${count} manufacturer match${count === 1 ? "" : "es"} found for ${requirement.productName}.`
+              : `Rematch completed for ${requirement.productName}, but no manufacturers matched all hard filters.`,
+            createdAt: now,
+          },
+          $unset: { readAt: "" },
+          $setOnInsert: {
+            userId: requirement.userId,
+            requirementId: requirement._id,
+            manufacturerId: "__requirement-rematch-complete__",
+          },
+        },
+        { upsert: true },
+      );
     }
     if (requirement.lastMatchedAt) {
       try {
