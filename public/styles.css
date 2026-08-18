@@ -101,6 +101,7 @@ small { color: var(--muted); font-weight: 450; }
 .auth-tabs button { border: 0; border-radius: 7px; padding: 8px; color: var(--muted); background: transparent; font-size: 12px; font-weight: 750; }
 .auth-tabs button.active { color: var(--green); background: white; box-shadow: 0 2px 8px rgba(31,54,41,.08); }
 .credential-form { margin-top: 8px; }
+.auth-link-button { align-self: flex-start; margin-top: 8px; }
 .form-message { min-height: 20px; color: var(--danger); font-size: 13px; margin: 12px 0 0; }
 .form-message.success { color: var(--green); }
 

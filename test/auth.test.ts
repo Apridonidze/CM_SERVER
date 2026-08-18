@@ -4,6 +4,7 @@ import test from "node:test";
 import jwt from "jsonwebtoken";
 import { ObjectId, type Db } from "mongodb";
 import { clearJwksCache, verifyExternalIdentity } from "../src/auth/externalIdentity.js";
+import { consumePasswordResetToken, generatePasswordResetToken, requestPasswordReset } from "../src/auth/passwordRecovery.js";
 import { USER_PERMISSIONS } from "../src/auth/permissions.js";
 import { createSession, hashSessionId, isSessionActive, revokeAllSessions, revokeSession } from "../src/auth/session.js";
 import { requirePermission } from "../src/middleware/authorization.js";
@@ -95,4 +96,60 @@ test("permission middleware allows declared permissions and denies missing ones"
   middleware({ user: { permissions: [] } } as never, response as never, () => { nextCalled = true; });
   assert.equal(response.statusCode, 403);
   assert.equal(nextCalled, false);
+});
+
+test("password recovery generates hashed tokens and consumes them once", async () => {
+  const inserted: Array<Record<string, unknown>> = [];
+  const users = [{ _id: new ObjectId(), username: "demo", email: "demo@example.com" }];
+  const tokenCollection = {
+    async deleteMany(query: Record<string, unknown>) {
+      const before = inserted.length;
+      for (let index = inserted.length - 1; index >= 0; index -= 1) {
+        const record = inserted[index];
+        if (record.userId?.toString?.() === query.userId?.toString?.() && !record.usedAt) inserted.splice(index, 1);
+      }
+      return { deletedCount: before - inserted.length };
+    },
+    async insertOne(document: Record<string, unknown>) {
+      inserted.push(document);
+      return { acknowledged: true, insertedId: new ObjectId() };
+    },
+    async findOneAndUpdate(query: Record<string, unknown>, update: { $set: Record<string, unknown> }) {
+      const record = inserted.find((item) => item.email === query.email && item.tokenHash === query.tokenHash && !item.usedAt && (item.expiresAt as Date) > new Date());
+      if (!record) return null;
+      Object.assign(record, update.$set);
+      return record;
+    },
+  };
+  const database = {
+    collection(name: string) {
+      if (name === "users") {
+        return { async findOne(query: Record<string, unknown>) { return users.find((user) => user.email === query.email) ?? null; } };
+      }
+      if (name === "password-reset-tokens") return tokenCollection;
+      throw new Error(`Unexpected collection ${name}`);
+    },
+  } as unknown as Db;
+
+  const resetToken = generatePasswordResetToken();
+  assert.equal(resetToken.token.length > 20, true);
+  assert.notEqual(resetToken.token, resetToken.tokenHash);
+  assert.ok(resetToken.expiresAt > new Date());
+
+  assert.equal(await requestPasswordReset(database, "demo@example.com"), true);
+  assert.equal(inserted.length, 1);
+  assert.notEqual(String(inserted[0].tokenHash), resetToken.token);
+
+  inserted.push({
+    userId: users[0]._id,
+    email: users[0].email,
+    tokenHash: resetToken.tokenHash,
+    createdAt: new Date(),
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+
+  const consumed = await consumePasswordResetToken(database, resetToken.token, "demo@example.com");
+  assert.equal(consumed?.email, "demo@example.com");
+  assert.equal(consumed?.userId.toString(), users[0]._id.toString());
+  assert.equal(await consumePasswordResetToken(database, resetToken.token, "demo@example.com"), undefined);
 });

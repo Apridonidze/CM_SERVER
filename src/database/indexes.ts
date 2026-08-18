@@ -17,6 +17,9 @@ export function ensureDatabaseIndexes(database: Db): Promise<void> {
     database.collection("oauth-states").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("oauth-handoffs").createIndex({ codeHash: 1 }, { unique: true }),
     database.collection("oauth-handoffs").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("password-reset-tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+    database.collection("password-reset-tokens").createIndex({ email: 1, expiresAt: 1 }),
+    database.collection("password-reset-tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("notifications").createIndex({ userId: 1, readAt: 1, createdAt: -1 }),
     database.collection("notifications").createIndex(
       { userId: 1, requirementId: 1, manufacturerId: 1 }, { unique: true },

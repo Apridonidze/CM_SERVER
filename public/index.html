@@ -67,6 +67,19 @@
             <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" /><small>Use at least 12 characters.</small></label>
             <button class="button button-primary button-wide" type="submit">Create account</button>
           </form>
+          <button id="password-reset-toggle" class="button button-quiet auth-link-button" type="button">Forgot password?</button>
+          <form id="password-reset-request-form" class="credential-form" hidden>
+            <label>Email<input name="email" type="email" autocomplete="email" required maxlength="320" /></label>
+            <button class="button button-primary button-wide" type="submit">Send reset link</button>
+            <button id="password-reset-request-cancel" class="button button-quiet button-wide" type="button">Back to sign in</button>
+          </form>
+          <form id="password-reset-complete-form" class="credential-form" hidden>
+            <label>Email<input name="email" type="email" autocomplete="email" required maxlength="320" /></label>
+            <label>Reset token<input name="token" autocomplete="one-time-code" required minlength="20" maxlength="500" /></label>
+            <label>New password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" /><small>Use at least 12 characters.</small></label>
+            <button class="button button-primary button-wide" type="submit">Reset password</button>
+            <button id="password-reset-complete-cancel" class="button button-quiet button-wide" type="button">Back to sign in</button>
+          </form>
           <p id="login-message" class="form-message" role="alert"></p>
         </div>
       </section>

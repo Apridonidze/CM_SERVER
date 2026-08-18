@@ -32,6 +32,15 @@ function apiBaseUrl() {
 const API_BASE_URL = apiBaseUrl();
 document.querySelector("#google-login").href = `${API_BASE_URL}/auth/oauth/google/start`;
 document.querySelector("#github-login").href = `${API_BASE_URL}/auth/oauth/github/start`;
+const authTabs = document.querySelector(".auth-tabs");
+const loginForm = document.querySelector("#login-form");
+const signupForm = document.querySelector("#signup-form");
+const passwordResetToggle = document.querySelector("#password-reset-toggle");
+const passwordResetRequestForm = document.querySelector("#password-reset-request-form");
+const passwordResetCompleteForm = document.querySelector("#password-reset-complete-form");
+const passwordResetRequestCancel = document.querySelector("#password-reset-request-cancel");
+const passwordResetCompleteCancel = document.querySelector("#password-reset-complete-cancel");
+const loginMessage = document.querySelector("#login-message");
 const deliveryDateInput = document.querySelector('input[name="requiredBy"]');
 const editDeliveryDateInput = document.querySelector('#edit-requirement-form input[name="requiredBy"]');
 const today = new Date();
@@ -39,6 +48,37 @@ const minDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "
   String(today.getDate()).padStart(2, "0")].join("-");
 if (deliveryDateInput) deliveryDateInput.min = minDate;
 if (editDeliveryDateInput) editDeliveryDateInput.min = minDate;
+
+function showAuthMode(mode) {
+  const resetMode = mode === "reset-request" || mode === "reset-complete";
+  if (authTabs) authTabs.hidden = resetMode;
+  if (loginForm) loginForm.hidden = resetMode || mode !== "login";
+  if (signupForm) signupForm.hidden = resetMode || mode !== "signup";
+  if (passwordResetToggle) passwordResetToggle.hidden = resetMode;
+  if (passwordResetRequestForm) passwordResetRequestForm.hidden = mode !== "reset-request";
+  if (passwordResetCompleteForm) passwordResetCompleteForm.hidden = mode !== "reset-complete";
+  if (loginMessage) loginMessage.textContent = "";
+  document.querySelectorAll("[data-auth-view]").forEach((candidate) => {
+    candidate.classList.toggle("active", candidate.dataset.authView === mode);
+  });
+}
+
+function openPasswordResetRequest() {
+  showAuthMode("reset-request");
+}
+
+function openPasswordResetComplete() {
+  showAuthMode("reset-complete");
+}
+
+function closePasswordReset() {
+  const parameters = new URLSearchParams(window.location.search);
+  parameters.delete("reset_token");
+  parameters.delete("email");
+  const nextUrl = `${window.location.pathname}${parameters.toString() ? `?${parameters}` : ""}${window.location.hash}`;
+  window.history.replaceState(null, "", nextUrl);
+  showAuthMode("login");
+}
 
 function enhanceMultiSelect(select) {
   select.classList.add("native-multiselect");
@@ -383,7 +423,7 @@ async function submitCredentials(event, path, pendingLabel, idleLabel) {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector("button[type=submit]");
-  const message = document.querySelector("#login-message");
+  const message = loginMessage;
   message.textContent = "";
   button.disabled = true;
   button.textContent = pendingLabel;
@@ -410,13 +450,56 @@ document.querySelector("#login-form").addEventListener("submit", (event) =>
 document.querySelector("#signup-form").addEventListener("submit", (event) =>
   submitCredentials(event, "/auth/signup", "Creating account…", "Create account"));
 
+passwordResetToggle?.addEventListener("click", openPasswordResetRequest);
+passwordResetRequestCancel?.addEventListener("click", closePasswordReset);
+passwordResetCompleteCancel?.addEventListener("click", closePasswordReset);
+
+passwordResetRequestForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type=submit]");
+  const message = loginMessage;
+  message.textContent = "";
+  button.disabled = true;
+  button.textContent = "Sending…";
+  try {
+    const values = Object.fromEntries(new FormData(form));
+    await api("/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email: values.email }) });
+    message.textContent = "If that email is registered, we sent reset instructions.";
+    form.reset();
+  } catch (error) {
+    message.textContent = error instanceof Error ? error.message : "Unable to request password reset";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Send reset link";
+  }
+});
+
+passwordResetCompleteForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type=submit]");
+  const message = loginMessage;
+  message.textContent = "";
+  button.disabled = true;
+  button.textContent = "Resetting…";
+  try {
+    const values = Object.fromEntries(new FormData(form));
+    await api("/auth/password-reset/complete", { method: "POST", body: JSON.stringify(values) });
+    message.textContent = "Password reset complete. You can sign in with your new password.";
+    form.reset();
+    closePasswordReset();
+  } catch (error) {
+    message.textContent = error instanceof Error ? error.message : "Unable to reset password";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Reset password";
+  }
+});
+
 document.querySelectorAll("[data-auth-view]").forEach((button) => button.addEventListener("click", () => {
   const signup = button.dataset.authView === "signup";
-  document.querySelector("#login-form").hidden = signup;
-  document.querySelector("#signup-form").hidden = !signup;
-  document.querySelectorAll("[data-auth-view]").forEach((candidate) =>
-    candidate.classList.toggle("active", candidate === button));
-  document.querySelector("#login-message").textContent = "";
+  showAuthMode(signup ? "signup" : "login");
 }));
 
 document.querySelector("#requirement-form").addEventListener("submit", async (event) => {
@@ -982,6 +1065,8 @@ async function initializeSession() {
   const parameters = new URLSearchParams(window.location.search);
   const oauthCode = parameters.get("oauth_code");
   const oauthError = parameters.get("oauth_error");
+  const resetToken = parameters.get("reset_token");
+  const resetEmail = parameters.get("email");
   if (oauthCode || oauthError) window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
   if (oauthError) {
     clearSession();
@@ -1001,6 +1086,13 @@ async function initializeSession() {
     }
   }
   if (!state.token) {
+    if (resetToken && resetEmail && passwordResetCompleteForm) {
+      passwordResetCompleteForm.email.value = resetEmail;
+      passwordResetCompleteForm.token.value = resetToken;
+      showAuthMode("reset-complete");
+    } else {
+      showAuthMode("login");
+    }
     showView("login");
     return;
   }

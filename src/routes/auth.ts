@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { findOrCreateExternalUser, issueSession, type UserDocument } from "../auth/authService.js";
 import { verifyExternalIdentity } from "../auth/externalIdentity.js";
 import { hashPassword, validatePassword, verifyPassword } from "../auth/password.js";
+import { consumePasswordResetToken, requestPasswordReset } from "../auth/passwordRecovery.js";
 import { beginOAuth, completeOAuth, consumeOAuthHandoff, createOAuthHandoff, isOAuthProvider, oauthSuccessUrl } from "../auth/oauth.js";
 import { USER_ROLE } from "../auth/permissions.js";
 import { revokeAllSessions, revokeSession } from "../auth/session.js";
@@ -14,6 +15,7 @@ const authRouter = Router();
 const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,49}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOGIN_LOCK_MS = 15 * 60_000;
+const RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,500}$/;
 
 authRouter.post("/exchange", rateLimit("auth-exchange", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
   const identityToken = req.body?.identityToken;
@@ -92,6 +94,72 @@ authRouter.post("/login", rateLimit("auth-login", Number(process.env.AUTH_RATE_L
     $set: { failedLoginCount: 0, updatedAt: new Date() }, $unset: { lockedUntil: "" },
   });
   res.json({ success: true, ...(await issueSession(user, { issuer: "password", subject: user.loginUsernameKey! }, database)) });
+});
+
+authRouter.post("/password-reset/request", rateLimit("auth-password-reset", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
+  const email = req.body?.email;
+  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()) || email.length > 320) {
+    res.status(400).json({ success: false, error: { type: "INVALID_REQUEST", message: "Email is invalid" } });
+    return;
+  }
+
+  try {
+    const database = await getDatabase();
+    const sent = await requestPasswordReset(database, email);
+    res.status(202).json({
+      success: true,
+      message: sent
+        ? "If the email address is registered, password reset instructions have been sent."
+        : "If the email address is registered, password reset instructions have been sent.",
+    });
+  } catch (error) {
+    console.error("[auth] Unable to request password reset", error instanceof Error ? error.message : error);
+    res.status(503).json({ success: false, error: { type: "AUTHENTICATION_ERROR", message: "Password recovery is unavailable" } });
+  }
+});
+
+authRouter.post("/password-reset/complete", rateLimit("auth-password-reset", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
+  const email = req.body?.email;
+  const token = req.body?.token;
+  const password = req.body?.password;
+
+  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()) || email.length > 320 ||
+      typeof token !== "string" || !RESET_TOKEN_PATTERN.test(token.trim()) ||
+      typeof password !== "string") {
+    res.status(400).json({ success: false, error: { type: "INVALID_REQUEST", message: "Reset token, email, or password is invalid" } });
+    return;
+  }
+
+  try {
+    validatePassword(password);
+  } catch (error) {
+    res.status(400).json({ success: false, error: { type: "INVALID_REQUEST", message: error instanceof Error ? error.message : "Password is invalid" } });
+    return;
+  }
+
+  try {
+    const database = await getDatabase();
+    const tokenRecord = await consumePasswordResetToken(database, token.trim(), email);
+    if (!tokenRecord) {
+      res.status(401).json({ success: false, error: { type: "INVALID_RESET_TOKEN", message: "Password reset link is invalid or has expired" } });
+      return;
+    }
+
+    const now = new Date();
+    const passwordHash = await hashPassword(password);
+    await database.collection<UserDocument>("users").updateOne(
+      { _id: tokenRecord.userId },
+      {
+        $set: { passwordHash, failedLoginCount: 0, updatedAt: now },
+        $unset: { lockedUntil: "" },
+      },
+    );
+    await revokeAllSessions(database, tokenRecord.userId);
+    res.json({ success: true, message: "Your password has been reset. You can now sign in with the new password." });
+  } catch (error) {
+    console.error("[auth] Unable to complete password reset", error instanceof Error ? error.message : error);
+    res.status(503).json({ success: false, error: { type: "AUTHENTICATION_ERROR", message: "Password recovery is unavailable" } });
+  }
 });
 
 authRouter.get("/oauth/:provider/start", rateLimit("oauth-start", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
