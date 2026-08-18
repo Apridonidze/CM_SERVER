@@ -70,14 +70,14 @@ authRouter.post("/signup", rateLimit("auth-signup", Number(process.env.AUTH_RATE
 });
 
 authRouter.post("/login", rateLimit("auth-login", Number(process.env.AUTH_RATE_LIMIT) || 20), async (req, res) => {
-  const username = req.body?.username;
+  const email = req.body?.email;
   const password = req.body?.password;
-  if (typeof username !== "string" || typeof password !== "string" || username.length > 100 || password.length > 128) {
-    res.status(401).json({ success: false, error: { type: "INVALID_CREDENTIALS", message: "Username or password is incorrect" } });
+  if (typeof email !== "string" || typeof password !== "string" || email.length > 320 || password.length > 128) {
+    res.status(401).json({ success: false, error: { type: "INVALID_CREDENTIALS", message: "Email or password is incorrect" } });
     return;
   }
   const database = await getDatabase();
-  const user = await database.collection<UserDocument>("users").findOne({ loginUsernameKey: username.trim().toLocaleLowerCase("en-US") });
+  const user = await database.collection<UserDocument>("users").findOne({ email: email.trim().toLocaleLowerCase("en-US") });
   const passwordMatches = await verifyPassword(password, user?.passwordHash);
   const locked = Boolean(user?.lockedUntil && user.lockedUntil > new Date());
   if (!user || !passwordMatches || locked) {
@@ -87,7 +87,7 @@ authRouter.post("/login", rateLimit("auth-login", Number(process.env.AUTH_RATE_L
         $set: { failedLoginCount: failures, ...(failures >= 5 ? { lockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) } : {}) },
       });
     }
-    res.status(401).json({ success: false, error: { type: "INVALID_CREDENTIALS", message: "Username or password is incorrect" } });
+    res.status(401).json({ success: false, error: { type: "INVALID_CREDENTIALS", message: "Email or password is incorrect" } });
     return;
   }
   await database.collection<UserDocument>("users").updateOne({ _id: user._id }, {
