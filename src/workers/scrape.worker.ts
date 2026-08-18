@@ -7,6 +7,7 @@ import {
   fillMissingFields,
   getMissingFields,
   hasPopulatedCanonicalData,
+  isMissingValue,
 } from "../normalization/completenessChecker.js";
 import { applyCapacityEvidence, extractCapacityEvidence } from "../normalization/capacityEvidence.js";
 import { certificationImageMetadata, extractCertificationOcr } from "../normalization/certificationOcr.js";
@@ -220,6 +221,7 @@ async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean
     let finalData = normalized;
     const facilityEvidence = extractFacilityEvidence(scraped.data.text);
     const capacityEvidence = extractCapacityEvidence(scraped.data.text);
+    let socialSourceData: Record<string, unknown> | undefined;
 
     const missingSocialFields = initialMissingFields.filter((field) => SOCIAL_FALLBACK_FIELDS.has(field));
     if (missingSocialFields.length > 0 && (scraped.data.socialLinks?.length ?? 0) > 0) {
@@ -235,6 +237,8 @@ async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean
       if (socialData) {
         const socialNormalized = await normalizeData(socialData);
         finalData = fillMissingFields(normalized, socialNormalized, dictionary);
+        // Store social-sourced data for later reference
+        socialSourceData = socialNormalized;
 
         console.log(
           `[${workerName}] Social fallback finished: ${getMissingFields(finalData, dictionary).length} fields remain empty for ${job.url}`,
@@ -273,6 +277,20 @@ async function processUrl(job: UrlJob, workerName: string, finalAttempt: boolean
     if ("jsonLd" in scraped.data) {
       document.scrapedJsonLd = scraped.data.jsonLd ?? [];
     }
+    
+    // Include social source data if available (fields/tables/jsonLd from LinkedIn and other social profiles)
+    if (socialSourceData) {
+      if ("fields" in socialSourceData && !isMissingValue(socialSourceData.fields)) {
+        document.socialScrapedFields = socialSourceData.fields;
+      }
+      if ("tables" in socialSourceData && !isMissingValue(socialSourceData.tables)) {
+        document.socialScrapedTables = socialSourceData.tables;
+      }
+      if ("jsonLd" in socialSourceData && !isMissingValue(socialSourceData.jsonLd)) {
+        document.socialScrapedJsonLd = socialSourceData.jsonLd;
+      }
+    }
+    
     Object.assign(document, {
       search: buildManufacturerSearchFields(document as unknown as import("../matching/types.js").ManufacturerDocument),
       searchVersion: MANUFACTURER_SEARCH_VERSION,

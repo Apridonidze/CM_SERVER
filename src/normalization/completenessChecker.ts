@@ -99,5 +99,18 @@ export function fillMissingFields(
     if (!isMissingValue(fallback[field])) merged[field] = fallback[field];
   }
 
+  // Preserve non-canonical data from fallback source (e.g., from social profiles)
+  const preservedFields = new Set([
+    "fields", "tables", "jsonLd", "navigationLinks", "imageCandidates",
+    "scrapedFields", "scrapedTables", "scrapedJsonLd", "scrapedMetadata", "scrapedLocations",
+    "_synonym_candidates", // Include synonym candidates from social/fallback sources
+  ]);
+  
+  for (const key of Object.keys(fallback)) {
+    if (preservedFields.has(key) && !isMissingValue(fallback[key]) && !merged[key]) {
+      merged[key] = fallback[key];
+    }
+  }
+
   return completeNormalizedData(merged, dictionary);
 }
