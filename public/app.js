@@ -477,6 +477,22 @@ function editPayloadFromForm(form) {
   };
 }
 
+async function waitForRequirementRematch(requirementId, retries = 12, delayMs = 1500) {
+  for (let index = 0; index < retries; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    try {
+      const data = await api("/requirements");
+      const requirement = (data.requirements || []).find((item) => normalizeRequirementId(item.id) === requirementId);
+      if (!requirement) continue;
+      const status = requirement.matchingStatus;
+      if (status === "completed" || status === "failed") return requirement;
+    } catch {
+      // Polling should be best-effort and silent.
+    }
+  }
+  return undefined;
+}
+
 function renderMatches(records) {
   const list = document.querySelector("#matches-list");
   const status = document.querySelector("#matches-status");
@@ -651,20 +667,42 @@ document.querySelector("#edit-requirement-form")?.addEventListener("submit", asy
   }
 
   try {
-    await api(`/requirements/${state.editingRequirementId}`, {
+    const response = await api(`/requirements/${state.editingRequirementId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
 
-    if (message) {
-      message.textContent = "Requirement updated. Re-matching is running in the background.";
-      message.classList.add("success");
+    const matchingStatus = response?.matching?.status;
+    if (matchingStatus === "completed") {
+      if (message) {
+        const count = Number(response?.matching?.matchCount ?? 0);
+        message.textContent = `Requirement updated. Rematch completed instantly (${count} match${count === 1 ? "" : "es"}).`;
+        message.classList.add("success");
+      }
+      showNotificationToast("Requirement updated. Matches refreshed instantly.");
+      setTimeout(() => {
+        closeEditRequirementModal();
+        void loadMatches();
+      }, 250);
+    } else {
+      if (message) {
+        message.textContent = "Requirement updated. Re-matching is running in the background.";
+        message.classList.add("success");
+      }
+      showNotificationToast("Requirement updated. We will notify you once rematch completes.");
+      setTimeout(() => {
+        closeEditRequirementModal();
+        void loadMatches();
+      }, 300);
+
+      void waitForRequirementRematch(state.editingRequirementId).then((requirement) => {
+        if (!requirement) return;
+        if (requirement.matchingStatus === "completed") {
+          showNotificationToast("Rematch completed. Results have been refreshed.");
+          void loadMatches();
+        }
+      });
     }
-    showNotificationToast("Requirement updated. Re-matching started.");
-    setTimeout(() => {
-      closeEditRequirementModal();
-      void loadMatches();
-    }, 450);
   } catch (error) {
     if (message) message.textContent = error instanceof Error ? error.message : "Unable to update requirement";
   } finally {

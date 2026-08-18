@@ -6,10 +6,12 @@ import { parseMatchingCriteria } from "../matching/validateCriteria.js";
 import validateJwt from "../middleware/auth.js";
 import { requirePermission } from "../middleware/authorization.js";
 import { enqueueRequirementMatching } from "../queues/matching.queue.js";
+import { processRequirementMatching } from "../matching/processRequirement.js";
 import { buildRequirementSearchFields, REQUIREMENT_SEARCH_VERSION } from "../matching/searchFields.js";
 import { pageMetadata, parsePagination } from "./pagination.js";
 
 const requirementsRouter = Router();
+const IMMEDIATE_REMATCH_TIMEOUT_MS = 1_500;
 
 requirementsRouter.get("/", validateJwt, requirePermission("requirements:read"), async (req, res) => {
   try {
@@ -397,16 +399,39 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
     updateDoc.matchingCompletedAt = null;
     updateDoc.matchingFailedAt = null;
     updateDoc.matchCount = 0;
+    updateDoc.matchingTrigger = "requirement-edit";
 
     await database.collection("requirements").updateOne(
       { _id: id },
       { $set: updateDoc, $unset: { matchingError: "", matchingQueueError: "" } },
     );
 
-    try {
-      await enqueueRequirementMatching(id.toHexString());
-    } catch (queueError) {
-      console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
+    const immediateRematch = processRequirementMatching(database, id);
+    const immediateResult = await Promise.race<
+      { kind: "completed"; matchCount: number } | { kind: "pending" }
+    >([
+      immediateRematch.then((result) => ({ kind: "completed", matchCount: result.matching.matches.length })),
+      new Promise((resolve) => setTimeout(() => resolve({ kind: "pending" as const }), IMMEDIATE_REMATCH_TIMEOUT_MS)),
+    ]);
+
+    if (immediateResult.kind === "pending") {
+      immediateRematch.catch((error: unknown) => {
+        console.error(`[requirements] Immediate rematch failed for ${id.toHexString()}`, error);
+      });
+      try {
+        await enqueueRequirementMatching(id.toHexString(), { priority: 1 });
+      } catch (queueError) {
+        console.error(`[requirements] Matching queue unavailable for ${id.toHexString()}`, queueError);
+      }
+      await database.collection("notifications").insertOne({
+        userId: new ObjectId(req.user!.id),
+        requirementId: id,
+        type: "requirement-rematch-pending",
+        productName: String(updateDoc.productName ?? existing.productName),
+        title: "Requirement update received",
+        message: "Rematching is still running. You will be notified as soon as it completes.",
+        createdAt: new Date(),
+      });
     }
 
     const updated = await database.collection("requirements").findOne({ _id: id });
@@ -415,7 +440,9 @@ requirementsRouter.patch("/:id", validateJwt, requirePermission("requirements:wr
     res.json({
       success: true,
       requirement,
-      matching: { status: "pending" },
+      matching: immediateResult.kind === "completed"
+        ? { status: "completed", matchCount: immediateResult.matchCount, immediate: true }
+        : { status: "pending", immediate: false },
     });
   } catch (error) {
     res.status(500).json({

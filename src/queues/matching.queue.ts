@@ -5,6 +5,10 @@ export interface RequirementMatchingJobData {
   requirementId: string;
 }
 
+interface EnqueueMatchingOptions {
+  priority?: number;
+}
+
 export const requirementMatchingQueue = new Queue<RequirementMatchingJobData>("requirement-matching", {
   connection: redisConnection,
   defaultJobOptions: {
@@ -15,11 +19,26 @@ export const requirementMatchingQueue = new Queue<RequirementMatchingJobData>("r
   },
 });
 
-export async function enqueueRequirementMatching(requirementId: string): Promise<void> {
+export async function enqueueRequirementMatching(
+  requirementId: string,
+  options: EnqueueMatchingOptions = {},
+): Promise<void> {
   const existing = await requirementMatchingQueue.getJob(requirementId);
   if (existing) {
     const state = await existing.getState();
-    if (state === "completed" || state === "failed") await existing.remove();
+    if (state === "completed" || state === "failed") {
+      await existing.remove();
+    } else if (state === "delayed") {
+      await existing.promote().catch(() => undefined);
+      return;
+    } else {
+      // Already queued or running.
+      return;
+    }
   }
-  await requirementMatchingQueue.add("match-requirement", { requirementId }, { jobId: requirementId });
+  await requirementMatchingQueue.add(
+    "match-requirement",
+    { requirementId },
+    { jobId: requirementId, ...(options.priority === undefined ? {} : { priority: options.priority }) },
+  );
 }
