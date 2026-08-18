@@ -30,7 +30,7 @@ export async function saveMatchingResult(
   matching: MatchingResult,
 ): Promise<ObjectId | undefined> {
   await ensureIndexes(database);
-  const positiveMatches = matching.matches.filter((match) => match.fitScore === null || match.fitScore > 0);
+  const positiveMatches = matching.matches;
   if (positiveMatches.length === 0) {
     await collection(database).deleteMany({ requirementId });
     return undefined;

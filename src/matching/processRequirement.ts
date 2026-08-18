@@ -2,11 +2,13 @@ import { ObjectId, type Db } from "mongodb";
 import { findMatchingManufacturers } from "./matcher.js";
 import { saveMatchingResult } from "./storage.js";
 import type { MatchingCriteria, MatchingResult, MatchableRequirement } from "./types.js";
+import { createNewMatchNotifications } from "../notifications/matchNotifications.js";
 
 interface RequirementDocument extends MatchableRequirement {
   _id: ObjectId;
   userId: ObjectId;
   status: "open";
+  lastMatchedAt?: Date;
   matchingCriteria?: MatchingCriteria;
 }
 
@@ -55,6 +57,10 @@ async function performRequirementMatching(
         ? {}
         : { matchingCriteria: requirement.matchingCriteria }),
     };
+    const previousMatching = await database.collection<{ matches?: Array<{ manufacturerId?: string }> }>("matching")
+      .findOne({ requirementId: requirement._id }, { projection: { matches: 1 } });
+    const previousManufacturerIds = new Set((previousMatching?.matches ?? [])
+      .flatMap((match) => typeof match.manufacturerId === "string" ? [match.manufacturerId] : []));
     const matching = await findMatchingManufacturers(database, matchableRequirement);
     const matchingId = await saveMatchingResult(
       database,
@@ -77,6 +83,16 @@ async function performRequirementMatching(
         $unset: { matchingError: "" },
       },
     );
+    if (requirement.lastMatchedAt) {
+      try {
+        await createNewMatchNotifications(
+          database, requirement.userId, requirement._id, requirement.productName,
+          previousManufacturerIds, matching.matches,
+        );
+      } catch (notificationError) {
+        console.error(`[notifications] Unable to create match notification for ${requirementId.toHexString()}`, notificationError);
+      }
+    }
 
     return { matching, ...(matchingId === undefined ? {} : { matchingId }) };
   } catch (error) {

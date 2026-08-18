@@ -189,6 +189,18 @@ Use `POST /auth/logout` to revoke the current bearer token and
 `POST /auth/logout-all` to revoke every session for the current user. `GET
 /auth/me` returns the authenticated identity, role, and permissions.
 
+## Match notifications
+
+When a previously evaluated requirement gains a manufacturer during a later
+scrape-triggered rematch, the server creates one persistent, deduplicated
+notification for that user, requirement, and manufacturer. Initial requirement
+matching does not create notifications.
+
+`GET /notifications` returns the latest 30 notifications and `unreadCount`.
+`POST /notifications/read-all` marks the authenticated user's notifications as
+read. The showcase UI polls every 10 seconds and displays an unread badge,
+notification history, and an in-app toast.
+
 Routes can be protected by importing and applying `validateJwt`:
 
 ```ts

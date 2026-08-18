@@ -20,6 +20,13 @@
         <button type="button" data-view="matches">My matches</button>
       </nav>
       <div id="user-menu" class="user-menu" hidden>
+        <div id="notification-center" class="notification-center">
+          <button id="notification-button" class="notification-button" type="button" aria-label="Notifications" aria-expanded="false">🔔<span id="notification-badge" class="notification-badge" hidden>0</span></button>
+          <section id="notification-panel" class="notification-panel" aria-label="Notifications" hidden>
+            <header><b>Notifications</b><button id="notifications-read-all" type="button">Mark all read</button></header>
+            <div id="notification-list" class="notification-list"><p>No notifications yet.</p></div>
+          </section>
+        </div>
         <span id="username-label"></span>
         <button id="logout-button" class="button button-quiet" type="button">Log out</button>
       </div>
@@ -128,6 +135,8 @@
         </section>
       </section>
     </main>
+
+    <div id="notification-toast" class="notification-toast" role="status" hidden></div>
 
     <script type="module" src="./app.js"></script>
   </body>

@@ -6,6 +6,7 @@ import { requestContext } from "./middleware/requestContext.js";
 import authRouter from "./routes/auth.js";
 import healthRouter from "./routes/health.js";
 import matchingRouter from "./routes/matching.js";
+import notificationsRouter from "./routes/notifications.js";
 import requirementsRouter from "./routes/requirements.js";
 import scrapedDataRouter from "./routes/scraped-data.js";
 import uploaderRouter from "./routes/url.js";
@@ -29,6 +30,7 @@ app.use("/scraped-data", scrapedDataRouter);
 app.use("/auth", authRouter);
 app.use("/requirements", requirementsRouter);
 app.use("/matching", matchingRouter);
+app.use("/notifications", notificationsRouter);
 
 app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (!error) return next();

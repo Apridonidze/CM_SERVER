@@ -11,6 +11,9 @@ const state = {
   token: sessionStorage.getItem("sourcematch_token") || "",
   user: storedUser(),
 };
+let notificationTimer;
+let notificationToastTimer;
+const seenNotificationIds = new Set();
 
 function apiBaseUrl() {
   const configured = document.querySelector('meta[name="api-base-url"]')?.content.trim();
@@ -163,6 +166,7 @@ function setSession(token, user) {
   sessionStorage.setItem("sourcematch_token", token);
   sessionStorage.setItem("sourcematch_user", JSON.stringify(user));
   updateSessionUi();
+  startNotificationPolling();
 }
 
 function clearSession() {
@@ -172,6 +176,8 @@ function clearSession() {
   sessionStorage.removeItem("sourcematch_user");
   localStorage.removeItem("sourcematch_token");
   localStorage.removeItem("sourcematch_user");
+  stopNotificationPolling();
+  seenNotificationIds.clear();
   updateSessionUi();
 }
 
@@ -209,6 +215,73 @@ async function api(path, options = {}) {
     throw new Error(data.error?.message || `${method} ${requestUrl} failed (${response.status})`);
   }
   return data;
+}
+
+function renderNotifications(notifications, unreadCount) {
+  const badge = document.querySelector("#notification-badge");
+  const list = document.querySelector("#notification-list");
+  badge.hidden = unreadCount === 0;
+  badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+  list.innerHTML = notifications.length === 0
+    ? "<p>No notifications yet.</p>"
+    : notifications.map((notification) => `<button type="button" class="notification-item ${notification.readAt ? "" : "unread"}">
+        <b>${escapeHtml(notification.title)}</b>
+        <span>${escapeHtml(notification.message)}</span>
+        <small>${escapeHtml(new Date(notification.createdAt).toLocaleString())}</small>
+      </button>`).join("");
+  list.querySelectorAll(".notification-item").forEach((item) => item.addEventListener("click", async () => {
+    showView("matches");
+    document.querySelector("#notification-panel").hidden = true;
+    await markAllNotificationsRead();
+  }));
+}
+
+function showNotificationToast(message) {
+  const toast = document.querySelector("#notification-toast");
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(notificationToastTimer);
+  notificationToastTimer = setTimeout(() => { toast.hidden = true; }, 6_000);
+}
+
+async function loadNotifications(showToast = true) {
+  if (!state.token) return;
+  try {
+    const data = await api("/notifications");
+    const notifications = data.notifications || [];
+    const newUnread = notifications.filter((notification) => !notification.readAt && !seenNotificationIds.has(notification.id));
+    notifications.forEach((notification) => seenNotificationIds.add(notification.id));
+    renderNotifications(notifications, Number(data.unreadCount) || 0);
+    if (showToast && newUnread.length > 0) {
+      showNotificationToast(newUnread.length === 1
+        ? newUnread[0].message
+        : `${newUnread.length} new manufacturer matches are available.`);
+    }
+  } catch (error) {
+    console.warn("Unable to refresh notifications", error);
+  }
+}
+
+async function markAllNotificationsRead() {
+  if (!state.token) return;
+  try {
+    await api("/notifications/read-all", { method: "POST" });
+    await loadNotifications(false);
+  } catch (error) {
+    console.warn("Unable to mark notifications as read", error);
+  }
+}
+
+function stopNotificationPolling() {
+  if (notificationTimer) clearInterval(notificationTimer);
+  notificationTimer = undefined;
+}
+
+function startNotificationPolling() {
+  stopNotificationPolling();
+  if (!state.token) return;
+  void loadNotifications();
+  notificationTimer = setInterval(() => { void loadNotifications(); }, 10_000);
 }
 
 function selectedList(formData, field) {
@@ -423,6 +496,22 @@ async function loadMatches() {
 
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
 document.querySelector("#refresh-matches").addEventListener("click", loadMatches);
+document.querySelector("#notification-button").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const panel = document.querySelector("#notification-panel");
+  panel.hidden = !panel.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) void loadNotifications(false);
+});
+document.querySelector("#notification-panel").addEventListener("click", (event) => event.stopPropagation());
+document.querySelector("#notifications-read-all").addEventListener("click", () => { void markAllNotificationsRead(); });
+document.addEventListener("click", () => {
+  document.querySelector("#notification-panel").hidden = true;
+  document.querySelector("#notification-button").setAttribute("aria-expanded", "false");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void loadNotifications();
+});
 document.querySelector("#logout-button").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
